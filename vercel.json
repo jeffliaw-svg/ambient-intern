@@ -2,6 +2,6 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "functions": {
-    "api/*.mjs": { "maxDuration": 60 }
+    "api/*.js": { "maxDuration": 60 }
   }
 }

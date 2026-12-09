@@ -17,10 +17,10 @@ try {
 } catch {}
 
 const routes = {
-  "/api/token": () => import("./api/token.mjs"),
-  "/api/spot": () => import("./api/spot.mjs"),
-  "/api/research": () => import("./api/research.mjs"),
-  "/api/more": () => import("./api/more.mjs"),
+  "/api/token": () => import("./api/token.js"),
+  "/api/spot": () => import("./api/spot.js"),
+  "/api/research": () => import("./api/research.js"),
+  "/api/more": () => import("./api/more.js"),
 };
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 
