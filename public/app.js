@@ -1,0 +1,328 @@
+// Ambient Intern: Listen mode.
+// Mic audio streams straight to Deepgram (short-lived token); each finished
+// phrase goes to /api/spot, and each spotted name to /api/research.
+// The transcript exists only in this tab's memory and is wiped after 10 minutes.
+
+const $ = (s) => document.querySelector(s);
+const store = {
+  get code() { return localStorage.getItem("ai.code") || ""; },
+  set code(v) { localStorage.setItem("ai.code", v); },
+  get profile() { return localStorage.getItem("ai.profile") || ""; },
+  set profile(v) { localStorage.setItem("ai.profile", v); },
+  get keyterms() { return localStorage.getItem("ai.keyterms") || ""; },
+  set keyterms(v) { localStorage.setItem("ai.keyterms", v); },
+  // Ratings keep metadata only: name, type, verdict. Never transcript text.
+  get ratings() { try { return JSON.parse(localStorage.getItem("ai.ratings") || "[]"); } catch { return []; } },
+  set ratings(v) { localStorage.setItem("ai.ratings", JSON.stringify(v.slice(-500))); },
+};
+
+const WIPE_AFTER_MS = 10 * 60 * 1000;
+const CONTEXT_MS = 90 * 1000;
+const STT_PER_MIN = 0.0048; // Deepgram Nova-3 streaming
+
+let finals = [];            // [{t, text}] in memory only
+const known = new Map();    // lowercased name -> card element (this session)
+let costTotal = 0;
+let listening = false, ws = null, audio = null, sttStart = 0, sttMinutes = 0;
+
+// ---------- helpers ----------
+function addCost(c) { costTotal += c || 0; renderCost(); }
+function renderCost() {
+  const live = listening ? (Date.now() - sttStart) / 60000 : 0;
+  $("#cost").textContent = "$" + (costTotal + (sttMinutes + live) * STT_PER_MIN).toFixed(3);
+}
+setInterval(renderCost, 5000);
+
+function setStatus(text, live = false) {
+  const el = $("#status"); el.textContent = text; el.classList.toggle("live", live);
+}
+function headers() {
+  return { "content-type": "application/json", "x-access-code": store.code };
+}
+function contextText() {
+  const cut = Date.now() - CONTEXT_MS;
+  return finals.filter((f) => f.t >= cut).map((f) => f.text).join(" ");
+}
+function profileText() {
+  const r = store.ratings;
+  const bad = r.filter((x) => x.v === "bad").slice(-30).map((x) => `${x.name} (${x.type})`);
+  const good = r.filter((x) => x.v === "good").slice(-30).map((x) => `${x.name} (${x.type})`);
+  return [store.profile,
+    good.length ? `Found useful before: ${good.join(", ")}` : "",
+    bad.length ? `Marked irrelevant before: ${bad.join(", ")}` : ""].filter(Boolean).join("\n");
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+// Small, safe markdown: paragraphs, "- " bullets, **bold**, [n] citations.
+function renderText(text, sources) {
+  const cite = (s) => s.replace(/\[(\d+)\]/g, (m, n) => {
+    const src = sources[Number(n) - 1];
+    return src ? `<a href="${esc(src.url)}" target="_blank" rel="noopener">[${n}]</a>` : m;
+  });
+  const fmt = (s) => cite(esc(s)).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  let html = "", inList = false;
+  for (const line of text.split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    if (/^[-•*] /.test(t)) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${fmt(t.slice(2))}</li>`;
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += `<p>${fmt(t.replace(/^#+\s*/, ""))}</p>`;
+    }
+  }
+  return html + (inList ? "</ul>" : "");
+}
+
+async function streamNdjson(url, body, onMsg) {
+  const r = await fetch(url, { method: "POST", headers: headers(), body: JSON.stringify(body) });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw new Error(e.error || `HTTP ${r.status}`);
+  }
+  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      if (line.trim()) onMsg(JSON.parse(line));
+    }
+  }
+}
+
+// ---------- transcript ----------
+function addFinal(text) {
+  finals.push({ t: Date.now(), text });
+  wipeOld();
+  renderTranscript("");
+}
+function wipeOld() {
+  const cut = Date.now() - WIPE_AFTER_MS;
+  finals = finals.filter((f) => f.t >= cut);
+}
+setInterval(wipeOld, 30000);
+function renderTranscript(interim) {
+  const recent = finals.slice(-3).map((f) => `<div>${esc(f.text)}</div>`).join("");
+  $("#transcript").innerHTML = recent + (interim ? `<div class="interim">${esc(interim)}</div>` : "");
+}
+
+// ---------- spotting and research ----------
+let spotChain = Promise.resolve();
+function handleSegment(segment, spokenAt) {
+  // Run spot calls one after another so "known" stays accurate.
+  spotChain = spotChain.then(() => spot(segment, spokenAt)).catch((e) => showError(e));
+}
+
+async function spot(segment, spokenAt) {
+  const r = await fetch("/api/spot", {
+    method: "POST", headers: headers(),
+    body: JSON.stringify({
+      segment, context: contextText(), profile: profileText(),
+      known: [...known.keys(), ...store.ratings.filter((x) => x.v === "bad").map((x) => x.name.toLowerCase())],
+    }),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  addCost(data.cost);
+  for (const ent of data.entities) {
+    const key = ent.name.toLowerCase();
+    if (known.has(key)) continue;
+    const card = makeCard(ent, spokenAt);
+    known.set(key, card);
+    research(ent, card, spokenAt);
+  }
+}
+
+function makeCard(ent, spokenAt) {
+  $("#empty")?.remove();
+  const node = $("#cardTpl").content.firstElementChild.cloneNode(true);
+  node.querySelector(".type").textContent = ent.type;
+  node.querySelector(".name").textContent = ent.name;
+  node.querySelector(".timing").textContent = `on screen ${((Date.now() - spokenAt) / 1000).toFixed(1)}s`;
+  node._ent = ent; node._born = Date.now(); node._sources = [];
+  node.querySelector(".moreBtn").onclick = () => more(node);
+  node.querySelector(".goodBtn").onclick = (e) => { rate(ent, "good"); e.target.classList.add("on"); };
+  node.querySelector(".badBtn").onclick = () => { rate(ent, "bad"); node.remove(); };
+  $("#feed").prepend(node);
+  return node;
+}
+
+async function research(ent, card, spokenAt) {
+  let text = "";
+  const body = card.querySelector(".body");
+  try {
+    await streamNdjson("/api/research", { ...ent, context: contextText(), profile: profileText() }, (m) => {
+      if (m.stage === "sources") {
+        card._sources = m.sources;
+        renderSources(card);
+      } else if (m.stage === "delta") {
+        if (!text) card.querySelector(".timing").textContent += ` · facts ${((Date.now() - spokenAt) / 1000).toFixed(1)}s`;
+        text += m.text;
+        body.innerHTML = renderText(text, card._sources);
+      } else if (m.stage === "done") {
+        addCost(m.cost);
+      } else if (m.stage === "error") {
+        addCost(m.cost);
+        body.innerHTML = `<span class="error">${esc(m.error)}</span>`;
+      }
+    });
+  } catch (e) {
+    body.innerHTML = `<span class="error">${esc(e.message)}</span>`;
+  }
+}
+
+async function more(card) {
+  const btn = card.querySelector(".moreBtn"); btn.disabled = true;
+  const out = card.querySelector(".more"); out.innerHTML = `<span class="muted">Digging deeper…</span>`;
+  card._born = Date.now(); card.classList.remove("old");
+  let text = "", sources = [];
+  try {
+    await streamNdjson("/api/more", { ...card._ent, context: contextText(), profile: profileText() }, (m) => {
+      if (m.stage === "sources") sources = m.sources;
+      else if (m.stage === "delta") { text += m.text; out.innerHTML = renderText(text, sources); }
+      else if (m.stage === "done") addCost(m.cost);
+      else if (m.stage === "error") { addCost(m.cost); out.innerHTML = `<span class="error">${esc(m.error)}</span>`; }
+    });
+    if (sources.length) { card._sources = sources; renderSources(card); }
+  } catch (e) { out.innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+}
+
+function renderSources(card) {
+  card.querySelector(".sources").innerHTML = card._sources.slice(0, 6)
+    .map((s, i) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">[${i + 1}] ${esc(new URL(s.url).hostname.replace(/^www\./, ""))}</a>`)
+    .join(" · ");
+}
+
+function rate(ent, v) {
+  store.ratings = [...store.ratings, { name: ent.name, type: ent.type, v, at: Date.now() }];
+}
+
+// Older items fade but stay scrollable.
+setInterval(() => {
+  for (const c of document.querySelectorAll(".card")) {
+    if (Date.now() - c._born > 3 * 60 * 1000) c.classList.add("old");
+  }
+}, 15000);
+
+function showError(e) {
+  setStatus("Error");
+  const div = document.createElement("div");
+  div.className = "card error";
+  div.textContent = e.message || String(e);
+  $("#feed").prepend(div);
+  setTimeout(() => div.remove(), 15000);
+}
+
+// ---------- audio: mic -> 16 kHz PCM -> Deepgram ----------
+const WORKLET = `
+class Down extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = []; this.ratio = sampleRate / 16000; this.pos = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.pos += 1;
+      if (this.pos >= this.ratio) { this.pos -= this.ratio; this.buf.push(ch[i]); }
+    }
+    if (this.buf.length >= 1600) { // 100 ms chunks
+      const out = new Int16Array(this.buf.length);
+      for (let i = 0; i < this.buf.length; i++) { const s = Math.max(-1, Math.min(1, this.buf[i])); out[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+      this.port.postMessage(out.buffer, [out.buffer]);
+      this.buf = [];
+    }
+    return true;
+  }
+}
+registerProcessor("down", Down);`;
+
+async function getToken() {
+  const r = await fetch("/api/token", { headers: headers() });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data.token;
+}
+
+function deepgramUrl() {
+  const u = new URL("wss://api.deepgram.com/v1/listen");
+  const p = { model: "nova-3", encoding: "linear16", sample_rate: "16000", channels: "1", interim_results: "true", smart_format: "true", punctuate: "true", endpointing: "300", utterance_end_ms: "1000" };
+  for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v);
+  for (const term of store.keyterms.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50)) u.searchParams.append("keyterm", term);
+  return u.toString();
+}
+
+async function openSocket() {
+  const token = await getToken();
+  ws = new WebSocket(deepgramUrl(), ["bearer", token]);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => setStatus("Listening", true);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type !== "Results") return;
+    const text = msg.channel?.alternatives?.[0]?.transcript || "";
+    if (!text) return;
+    if (msg.is_final) { addFinal(text); handleSegment(text, Date.now()); }
+    else renderTranscript(text);
+  };
+  ws.onclose = () => {
+    if (listening) { setStatus("Reconnecting…"); setTimeout(() => listening && openSocket().catch(showError), 1000); }
+  };
+  ws.onerror = () => {};
+}
+
+async function start() {
+  if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
+  listening = true; sttStart = Date.now();
+  $("#listenBtn").textContent = "Stop"; setStatus("Starting…");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    const ctx = new AudioContext();
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+    const src = ctx.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(ctx, "down");
+    node.port.onmessage = (e) => { if (ws && ws.readyState === 1) ws.send(e.data); };
+    src.connect(node);
+    audio = { stream, ctx, node };
+    await openSocket();
+    // Keep the screen awake while listening, where supported.
+    try { audio.lock = await navigator.wakeLock?.request("screen"); } catch {}
+  } catch (e) { stop(); showError(e); }
+}
+
+function stop() {
+  if (listening) sttMinutes += (Date.now() - sttStart) / 60000;
+  listening = false;
+  $("#listenBtn").textContent = "Start listening"; setStatus("Idle");
+  try { ws?.send(JSON.stringify({ type: "CloseStream" })); ws?.close(); } catch {}
+  ws = null;
+  if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
+  renderCost();
+}
+
+// ---------- UI wiring ----------
+$("#listenBtn").onclick = () => (listening ? stop() : start());
+$("#typeForm").onsubmit = (e) => {
+  e.preventDefault();
+  const v = $("#typeInput").value.trim();
+  if (!v) return;
+  $("#typeInput").value = "";
+  addFinal(v);
+  handleSegment(v, Date.now());
+};
+$("#settingsBtn").onclick = () => {
+  $("#accessCode").value = store.code; $("#profile").value = store.profile; $("#keyterms").value = store.keyterms;
+  const r = store.ratings;
+  $("#feedbackSummary").textContent = `${r.filter((x) => x.v === "good").length} marked useful, ${r.filter((x) => x.v === "bad").length} marked irrelevant (names and types only).`;
+  $("#settings").showModal();
+};
+$("#settingsForm").onsubmit = () => {
+  store.code = $("#accessCode").value.trim(); store.profile = $("#profile").value.trim(); store.keyterms = $("#keyterms").value.trim();
+};
+$("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").textContent = "Ratings cleared."; };
+document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
+
+// Expose for tests.
+window.__intern = { renderText, handleSegment };

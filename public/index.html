@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111317">
+<title>Ambient Intern</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">Ambient Intern</div>
+  <div class="meters">
+    <span id="status" class="pill">Idle</span>
+    <span id="cost" class="pill" title="Spend this session">$0.000</span>
+  </div>
+  <div class="actions">
+    <button id="listenBtn" class="primary">Start listening</button>
+    <button id="settingsBtn" aria-label="Settings">Settings</button>
+  </div>
+</header>
+
+<section id="transcriptBar" aria-live="off">
+  <div id="transcript"></div>
+  <form id="typeForm" autocomplete="off">
+    <input id="typeInput" placeholder="Or type / paste text to research (a tweet, a name, a sentence)">
+    <button type="submit">Go</button>
+  </form>
+</section>
+
+<main id="feed" aria-live="polite">
+  <div id="empty" class="empty">
+    <p>Tap <b>Start listening</b> and talk normally. Every name, company, product or unfamiliar term gets researched in a few seconds.</p>
+    <p class="muted">Nothing is recorded. The transcript lives only in this tab and is wiped after 10 minutes or when you close it.</p>
+  </div>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h2>Settings</h2>
+    <label>Access code
+      <input id="accessCode" type="password" autocomplete="off" placeholder="Set when the app was deployed">
+    </label>
+    <label>About me (helps it judge what matters)
+      <textarea id="profile" rows="5" placeholder="e.g. Finance professional in Chicago. Own a Garmin Fenix 8. Interested in private markets, executive networks, sports odds."></textarea>
+    </label>
+    <label>Names to listen for (comma separated; helps spelling)
+      <input id="keyterms" placeholder="e.g. Onyx, Kalshi, Muse">
+    </label>
+    <p class="muted" id="feedbackSummary"></p>
+    <div class="row">
+      <button type="button" id="clearFeedback">Clear my ratings</button>
+      <button value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<template id="cardTpl">
+  <article class="card">
+    <div class="cardHead">
+      <span class="type"></span>
+      <h3 class="name"></h3>
+      <span class="timing"></span>
+    </div>
+    <div class="body"><span class="muted">Researching…</span></div>
+    <div class="more"></div>
+    <div class="sources"></div>
+    <div class="cardActions">
+      <button class="moreBtn">More</button>
+      <button class="goodBtn" title="Useful">Useful</button>
+      <button class="badBtn" title="Not relevant">Irrelevant</button>
+    </div>
+  </article>
+</template>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

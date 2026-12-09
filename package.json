@@ -1,0 +1,16 @@
+{
+  "name": "ambient-intern",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ambient research intern: live proper-noun research feed (prototype)",
+  "scripts": {
+    "dev": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "zod": "^4.6.7"
+  }
+}
