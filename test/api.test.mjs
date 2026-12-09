@@ -50,7 +50,7 @@ before(async () => {
   });
   await new Promise((r) => fake.listen(0, r));
   const fport = fake.address().port;
-  app = spawn(process.execPath, ["server.mjs"], {
+  app = spawn(process.execPath, ["dev-server.mjs"], {
     env: { ...process.env, PORT: "3199", ACCESS_CODE: "abc", ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${fport}`, BRAVE_API_KEY: "test", BRAVE_ENDPOINT: `http://127.0.0.1:${fport}/brave` },
     stdio: ["ignore", "pipe", "inherit"],
   });

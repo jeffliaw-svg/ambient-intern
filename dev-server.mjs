@@ -1,5 +1,5 @@
 // Local server: serves the page and the API routes, for running on a Mac
-// without any cloud hosting. Usage: node server.mjs  (then open http://localhost:3000)
+// without any cloud hosting. Usage: node dev-server.mjs  (then open http://localhost:3000)
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";

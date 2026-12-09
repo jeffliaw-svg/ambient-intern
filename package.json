@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Ambient research intern: live proper-noun research feed (prototype)",
   "scripts": {
-    "dev": "node server.mjs",
+    "dev": "node dev-server.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "engines": { "node": ">=20" },
