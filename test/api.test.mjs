@@ -153,3 +153,24 @@ test("questions get an answer-first prompt and no respelling", async () => {
   assert.match(JSON.stringify(llm[0].body.system), /direct answer/);
   assert.match(JSON.stringify(llm[0].body.messages), /QUESTION: Why has Palo Alto/);
 });
+
+test("Serper is used when SERPER_API_KEY is set, with answer box first", async () => {
+  const { webSearch, PRICES } = await import("../lib/common.mjs");
+  const srv = http.createServer(async (req, res) => {
+    let raw = ""; for await (const c of req) raw += c;
+    assert.equal(req.headers["x-api-key"], "sk");
+    assert.equal(JSON.parse(raw).q, "Blackstone AUM");
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ answerBox: { title: "AUM", answer: "$1.2 trillion", link: "https://blackstone.com/aum" },
+      organic: [{ title: "Blackstone", link: "https://blackstone.com", snippet: "Asset manager" }, { title: "Dup", link: "https://blackstone.com/aum", snippet: "x" }] }));
+  });
+  await new Promise((r) => srv.listen(0, r));
+  process.env.SERPER_API_KEY = "sk"; process.env.SERPER_ENDPOINT = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const out = await webSearch("Blackstone AUM", 5);
+    assert.deepEqual(out.map((x) => x.url), ["https://blackstone.com/aum", "https://blackstone.com"]);
+    assert.match(out[0].snippet, /1\.2 trillion/);
+    assert.equal(PRICES.search, 0.001);
+  } finally { delete process.env.SERPER_API_KEY; delete process.env.SERPER_ENDPOINT; srv.close(); }
+  assert.equal(PRICES.search, 0.005);
+});

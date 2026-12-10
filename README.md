@@ -37,7 +37,7 @@ Each item shows how many seconds it took from the phrase ending to the item appe
 
 ## Running it
 
-On the hosted version (needed for iPhone and iPad, because the microphone only works over HTTPS), set `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `BRAVE_API_KEY` and `ACCESS_CODE` as environment variables.
+On the hosted version (needed for iPhone and iPad, because the microphone only works over HTTPS), set `ANTHROPIC_API_KEY`, `DEEPGRAM_API_KEY`, `BRAVE_API_KEY` and `ACCESS_CODE`, plus `SERPER_API_KEY` (optional, about 5x cheaper search with Google results; Brave becomes the fallback) as environment variables.
 
 On a Mac, for local testing: install Node.js 20 or later, copy `.env.example` to `.env`, fill in the keys, then run `npm install` and `npm run dev`, and open http://localhost:3000.
 
