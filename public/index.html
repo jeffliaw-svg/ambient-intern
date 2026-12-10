@@ -56,6 +56,18 @@
   </form>
 </dialog>
 
+<dialog id="micHelp">
+  <h2>Let's turn on the microphone</h2>
+  <p class="muted" id="micWhy">Your browser blocked microphone access, so Listen mode can't hear anything yet. This takes about 30 seconds to fix.</p>
+  <ol id="micSteps"></ol>
+  <p class="muted" id="micAlt"></p>
+  <div class="row">
+    <button type="button" id="micType">Type instead</button>
+    <button type="button" id="micCopy" hidden>Copy link</button>
+    <button type="button" id="micRetry" class="primary">Try again</button>
+  </div>
+</dialog>
+
 <template id="cardTpl">
   <article class="card">
     <div class="cardHead">

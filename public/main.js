@@ -275,6 +275,7 @@ async function openSocket() {
 
 async function start() {
   if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { showMicHelp("Unsupported"); return; }
   listening = true; sttStart = Date.now();
   $("#listenBtn").textContent = "Stop"; setStatus("Starting…");
   // iOS only lets audio start inside the tap itself, so create and resume the
@@ -296,9 +297,8 @@ async function start() {
   } catch (e) {
     ctx.close().catch(() => {});
     stop();
-    if (e && e.name === "NotAllowedError") {
-      showError(new Error("Microphone blocked. On iPhone or iPad: Settings app > your browser (Chrome or Safari) > turn on Microphone, then reload this page and tap Start again. If the browser asked and you tapped Don't Allow, use the site settings in the address bar to allow the microphone."));
-    } else showError(e);
+    if (e && ["NotAllowedError", "SecurityError", "NotFoundError", "NotReadableError"].includes(e.name)) showMicHelp(e.name);
+    else showError(e);
   }
 }
 
@@ -311,6 +311,83 @@ function stop() {
   if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
   renderCost();
 }
+
+// ---------- microphone help: a fix-it path tailored to the browser ----------
+function detectBrowser() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const device = /iPad/.test(ua) || (ios && !/iPhone|iPod/.test(ua)) ? "iPad" : "iPhone";
+  if (ios) {
+    if (/CriOS/.test(ua)) return { os: "ios", device, name: "Chrome" };
+    if (/FxiOS/.test(ua)) return { os: "ios", device, name: "Firefox" };
+    if (/EdgiOS/.test(ua)) return { os: "ios", device, name: "Edge" };
+    if (/GSA\//.test(ua) || /FBAN|FBAV|Instagram|LinkedInApp|Twitter/.test(ua)) return { os: "ios", device, name: "in-app" };
+    return { os: "ios", device, name: "Safari" };
+  }
+  if (/Android/.test(ua)) return { os: "android", name: "Chrome" };
+  if (/Edg\//.test(ua)) return { os: "desktop", name: "Edge" };
+  if (/Chrome\//.test(ua)) return { os: "desktop", name: "Chrome" };
+  if (/Safari\//.test(ua) && /Macintosh/.test(ua)) return { os: "mac", name: "Safari" };
+  if (/Firefox\//.test(ua)) return { os: "desktop", name: "Firefox" };
+  return { os: "other", name: "your browser" };
+}
+
+export function micSteps(b, reason) {
+  if (reason === "NotFoundError") return { why: "No microphone was found on this device.", steps: ["Connect or enable a microphone (or AirPods), then tap <b>Try again</b>."], alt: "" };
+  if (reason === "NotReadableError") return { why: "Another app is using the microphone right now.", steps: ["Close or end the other call or recording app (FaceTime, Zoom, Voice Memos).", "Come back here and tap <b>Try again</b>."], alt: "" };
+  if (reason === "Unsupported" || b.name === "in-app") return {
+    why: "This view can't use the microphone. It's probably a browser built into another app.",
+    steps: ["Tap <b>Copy link</b> below.", "Open <b>Safari</b>, paste the link in the address bar, and open it.", "Tap <b>Start listening</b> and choose <b>Allow</b>."],
+    alt: "", copy: true,
+  };
+  if (b.os === "ios" && b.name !== "Safari") return {
+    steps: [
+      `Open the <b>Settings</b> app on your ${b.device}.`,
+      `Scroll down and tap <b>Apps</b>, then <b>${b.name}</b> (on older iOS, ${b.name} is listed directly in Settings).`,
+      "Turn <b>Microphone</b> on.",
+      `Come back to ${b.name}, <b>reload this page</b>, tap <b>Start listening</b>, and choose <b>Allow</b>.`,
+    ],
+    alt: `Still blocked? Safari handles the microphone most reliably on ${b.device}: tap Copy link, then open it in Safari.`,
+    copy: true,
+  };
+  if (b.os === "ios") return {
+    steps: [
+      "Tap the <b>page settings</b> button at the left of the address bar (it looks like <b>aA</b> or a small icon).",
+      "Tap <b>Website Settings</b>, then set <b>Microphone</b> to <b>Allow</b> (or Ask).",
+      "Tap <b>Try again</b> below.",
+    ],
+    alt: `If Microphone is missing or greyed out: open the Settings app > Apps > Safari > Microphone and set it to Ask or Allow. Also check Settings > Screen Time > Content & Privacy Restrictions > Microphone.`,
+  };
+  if (b.os === "mac") return {
+    steps: ["In the menu bar choose <b>Safari > Settings for This Website</b>.", "Set <b>Microphone</b> to <b>Allow</b>.", "Tap <b>Try again</b>."],
+    alt: "If it still fails: Apple menu > System Settings > Privacy & Security > Microphone, and turn on Safari.",
+  };
+  if (b.os === "android") return {
+    steps: ["Tap the <b>icon left of the address</b> (tune or lock icon), then <b>Permissions</b>.", "Turn <b>Microphone</b> on.", "Tap <b>Try again</b>."],
+    alt: "If that's already on: Android Settings > Apps > Chrome > Permissions > Microphone > Allow.",
+  };
+  return {
+    steps: [`Click the <b>icon left of the address</b> in ${b.name} (tune or lock icon).`, "Set <b>Microphone</b> to <b>Allow</b>.", "Click <b>Try again</b> (reload the page if it still fails)."],
+    alt: "On a Mac, also check System Settings > Privacy & Security > Microphone and make sure your browser is turned on.",
+  };
+}
+
+function showMicHelp(reason) {
+  const b = detectBrowser();
+  const help = micSteps(b, reason);
+  if (help.why) $("#micWhy").textContent = help.why;
+  $("#micSteps").innerHTML = help.steps.map((x) => `<li>${x}</li>`).join("");
+  $("#micAlt").textContent = help.alt || "";
+  $("#micCopy").hidden = !help.copy;
+  setStatus("Mic blocked");
+  if (!$("#micHelp").open) $("#micHelp").showModal();
+}
+$("#micRetry").onclick = () => { $("#micHelp").close(); start(); };
+$("#micType").onclick = () => { $("#micHelp").close(); setStatus("Idle"); $("#typeInput").focus(); };
+$("#micCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); $("#micCopy").textContent = "Copied"; }
+  catch { prompt("Copy this link:", location.href); }
+};
 
 // ---------- UI wiring ----------
 $("#listenBtn").onclick = () => (listening ? stop() : start());
@@ -335,4 +412,4 @@ $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
 
 // Expose for tests.
-window.__intern = { renderText, handleSegment };
+window.__intern = { renderText, handleSegment, micSteps, showMicHelp };

@@ -42,3 +42,6 @@ dialog label { display:block; margin:10px 0; font-size:13px; color:var(--muted);
 dialog input, dialog textarea { display:block; width:100%; margin-top:4px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; }
 .row { display:flex; justify-content:space-between; gap:8px; margin-top:12px; }
 .error { color:var(--bad); }
+#micHelp ol { padding-left:20px; }
+#micHelp li { margin:8px 0; }
+#micHelp b { color:#fff; }
