@@ -19,6 +19,7 @@ export default async function handler(req, res) {
       const code = r.status === 403 ? "deepgram_forbidden" : r.status === 401 ? "deepgram_unauthorized" : "deepgram_error";
       return sendJson(res, 502, { error: `Deepgram token request failed (HTTP ${r.status})${detail ? ": " + detail : ""}`, code });
     }
+    console.log(JSON.stringify({ usage: "listen_start" }));
     sendJson(res, 200, { token: data.access_token, expires_in: data.expires_in });
   } catch (e) {
     sendJson(res, 502, { error: String(e.message || e), code: "deepgram_error" });

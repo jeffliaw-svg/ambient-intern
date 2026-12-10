@@ -111,6 +111,7 @@ export default async function handler(req, res) {
     const final = await stream.finalMessage();
     cost += tokenCost(MODEL, final.usage);
     if (final.stop_reason === "refusal") send({ stage: "delta", text: "\n(The model declined to summarize this one.)" });
+    console.log(JSON.stringify({ usage: "research", type, respelled: shownName !== name, cost, ms: Date.now() - t0 }));
     send({ stage: "done", cost, ms: Date.now() - t0 });
   } catch (e) {
     send({ stage: "error", error: String(e.message || e), cost });

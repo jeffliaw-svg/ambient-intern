@@ -56,7 +56,9 @@ export default async function handler(req, res) {
     const questions = (msg.parsed_output?.questions || []).filter(
       (q) => q.question && !knownSet.has(q.question.toLowerCase())
     );
-    sendJson(res, 200, { entities, questions, cost: tokenCost(MODEL, msg.usage), ms: Date.now() - t0 });
+    const cost = tokenCost(MODEL, msg.usage);
+    console.log(JSON.stringify({ usage: "spot", words: segment.split(/\s+/).length, cards: entities.length + questions.length, cost, ms: Date.now() - t0 }));
+    sendJson(res, 200, { entities, questions, cost, ms: Date.now() - t0 });
   } catch (e) {
     sendJson(res, 500, { error: String(e.message || e) });
   }

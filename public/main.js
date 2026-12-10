@@ -29,7 +29,9 @@ let listening = false, ws = null, audio = null, sttStart = 0, sttMinutes = 0;
 function addCost(c) { costTotal += c || 0; renderCost(); }
 function renderCost() {
   const live = listening ? (Date.now() - sttStart) / 60000 : 0;
-  $("#cost").textContent = "$" + (costTotal + (sttMinutes + live) * STT_PER_MIN).toFixed(3);
+  const mins = sttMinutes + live;
+  $("#cost").textContent = "$" + (costTotal + mins * STT_PER_MIN).toFixed(3) + (mins >= 0.1 ? ` · ${mins < 10 ? mins.toFixed(1) : Math.round(mins)} min` : "");
+  $("#cost").title = `Spent this session (since the page was opened), including ${mins.toFixed(1)} minutes of transcription`;
 }
 setInterval(renderCost, 5000);
 
