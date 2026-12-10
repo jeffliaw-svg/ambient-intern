@@ -4,33 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#111317">
+<meta name="theme-color" content="#f5f6f8">
 <title>Ambient Intern</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <div class="brand">Ambient Intern</div>
-  <div class="meters">
-    <span id="status" class="pill">Idle</span>
-    <span id="cost" class="pill" title="Spend this session">$0.000</span>
-  </div>
-  <div class="actions">
-    <button id="listenBtn" class="primary">Start listening</button>
-    <button id="settingsBtn" aria-label="Settings">Settings</button>
+  <div class="headInner">
+    <div class="brandRow">
+      <div class="brand"><span class="logo">A</span>Ambient Intern</div>
+      <div class="meters">
+        <span id="status" class="pill">Idle</span>
+        <span id="cost" class="pill" title="Spend this session">$0.000</span>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="settingsBtn" aria-label="Settings">Settings</button>
+      <button id="listenBtn" class="primary">Start listening</button>
+    </div>
   </div>
 </header>
 
 <section id="transcriptBar" aria-live="off">
   <div id="transcript"></div>
   <form id="typeForm" autocomplete="off">
-    <input id="typeInput" placeholder="Or type / paste text to research (a tweet, a name, a sentence)">
-    <button type="submit">Go</button>
+    <input id="typeInput" placeholder="Type or paste a name, tweet or sentence">
+    <button type="submit" class="primary">Research</button>
   </form>
 </section>
 
 <main id="feed" aria-live="polite">
   <div id="empty" class="empty">
+    <h2>Your research intern is ready</h2>
     <p>Tap <b>Start listening</b> and talk normally. Every name, company, product or unfamiliar term gets researched in a few seconds.</p>
     <p class="muted">Nothing is recorded. The transcript lives only in this tab and is wiped after 10 minutes or when you close it.</p>
   </div>
