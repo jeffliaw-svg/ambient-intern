@@ -52,6 +52,14 @@ async function respell({ name, type, context }) {
   return { cost, hit: i >= 0 ? { name: variants[i].name, results: found[i] } : null, tried: variants.map((v) => v.name) };
 }
 
+export const ANSWER_SYSTEM = `You answer questions asked out loud during a live conversation, shown instantly on a second screen.
+Using ONLY the numbered search results (plus the conversation for context):
+Line 1: the direct answer in one or two sentences, no heading, no preamble.
+Then 2 to 4 bullets starting with "- " with the key supporting facts and numbers (dates, percentages, amounts).
+Cite sources inline like [1]. Keep it under 100 words.
+If the results only partly answer it, give the best answer they support and say briefly what's uncertain.
+If they don't answer it, say so in one line.`;
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
   if (!checkAuth(req, res)) return;
@@ -60,10 +68,11 @@ export default async function handler(req, res) {
   const send = startStream(res);
   let cost = 0;
   try {
-    let results = await webSearch(query || name, 5);
+    const isQuestion = type === "question";
+    let results = await webSearch(query || name, isQuestion ? 6 : 5);
     cost += PRICES.search;
     let shownName = name;
-    if (!resultsMention(results, name)) {
+    if (!isQuestion && !resultsMention(results, name)) {
       // Nothing about this name came back: it was probably misheard. Try other spellings.
       const r = await respell({ name, type, context }).catch(() => null);
       if (r) {
@@ -80,14 +89,14 @@ export default async function handler(req, res) {
     const stream = anthropic.messages.stream({
       model: MODEL,
       max_tokens: 700,
-      system: RESEARCH_SYSTEM,
+      system: isQuestion ? ANSWER_SYSTEM : RESEARCH_SYSTEM,
       output_config: { effort: "low" },
       messages: [{
         role: "user",
         content: [
           profile ? `ABOUT THE USER: ${profile.slice(0, 1500)}` : "",
           `CONVERSATION SO FAR: ${context.slice(-1500)}`,
-          shownName !== name ? `ITEM: ${shownName} (${type}); speech recognition heard it as "${name}"` : `ITEM: ${name} (${type})`,
+          isQuestion ? `QUESTION: ${name}` : shownName !== name ? `ITEM: ${shownName} (${type}); speech recognition heard it as "${name}"` : `ITEM: ${name} (${type})`,
           `SEARCH RESULTS:\n${sourcesBlock(results)}`,
         ].filter(Boolean).join("\n\n"),
       }],

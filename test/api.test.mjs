@@ -58,7 +58,7 @@ before(async () => {
         content: [{ type: "text", text: JSON.stringify({ entities: [
           { name: "Cologuard", type: "product", query: "Cologuard stool DNA test" },
           { name: "Already Seen", type: "person", query: "x" },
-        ] }) }],
+        ], questions: [{ question: "How accurate is Cologuard?", query: "Cologuard accuracy" }] }) }],
       }));
     }
     res.writeHead(404); res.end();
@@ -86,6 +86,7 @@ test("spot returns entities, drops already-known ones, and reports cost", async 
   const d = await r.json();
   assert.equal(r.status, 200, JSON.stringify(d));
   assert.deepEqual(d.entities.map((e) => e.name), ["Cologuard"]);
+  assert.deepEqual(d.questions.map((q) => q.question), ["How accurate is Cologuard?"]);
   assert.ok(d.cost > 0);
   const call = calls.findLast((c) => c.url.startsWith("/v1/messages"));
   assert.equal(call.body.model, "claude-haiku-5-5");
@@ -139,4 +140,16 @@ test("research does not respell when results mention the name", async () => {
     body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard" }) })).text();
   assert.equal(calls.filter((c) => c.url.startsWith("/brave")).length, 1);
   assert.equal(calls.filter((c) => c.url.startsWith("/v1/messages")).length, 1);
+});
+
+test("questions get an answer-first prompt and no respelling", async () => {
+  calls.length = 0;
+  const r = await fetch(`${base}/api/research`, { method: "POST", headers: { "content-type": "application/json", "x-access-code": "abc" },
+    body: JSON.stringify({ name: "Why has Palo Alto Networks stock risen so much?", type: "question", query: "Palo Alto Networks stock rise reasons" }) });
+  const lines = (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
+  assert.ok(!lines.some((l) => l.stage === "renamed"));
+  const llm = calls.filter((c) => c.url.startsWith("/v1/messages"));
+  assert.equal(llm.length, 1);
+  assert.match(JSON.stringify(llm[0].body.system), /direct answer/);
+  assert.match(JSON.stringify(llm[0].body.messages), /QUESTION: Why has Palo Alto/);
 });

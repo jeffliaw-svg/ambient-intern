@@ -135,6 +135,16 @@ async function spot(segment, spokenAt) {
     known.set(key, card);
     research(ent, card, spokenAt);
   }
+  for (const q of data.questions || []) {
+    const key = q.question.toLowerCase();
+    if (known.has(key)) continue;
+    const ent = { name: q.question, type: "question", query: q.query };
+    const card = makeCard(ent, spokenAt);
+    card.classList.add("answer");
+    card.querySelector(".type").textContent = "answer";
+    known.set(key, card);
+    research(ent, card, spokenAt);
+  }
 }
 
 function makeCard(ent, spokenAt) {
