@@ -214,7 +214,7 @@ function showError(e) {
   div.className = "card error";
   div.textContent = e.message || String(e);
   $("#feed").prepend(div);
-  setTimeout(() => div.remove(), 15000);
+  setTimeout(() => div.remove(), 30000);
 }
 
 // ---------- audio: mic -> 16 kHz PCM -> Deepgram ----------
@@ -277,9 +277,13 @@ async function start() {
   if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
   listening = true; sttStart = Date.now();
   $("#listenBtn").textContent = "Stop"; setStatus("Starting…");
+  // iOS only lets audio start inside the tap itself, so create and resume the
+  // audio context before anything that waits.
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const resumed = ctx.resume().catch(() => {});
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    const ctx = new AudioContext();
+    await resumed;
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
     const src = ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ctx, "down");
@@ -289,7 +293,13 @@ async function start() {
     await openSocket();
     // Keep the screen awake while listening, where supported.
     try { audio.lock = await navigator.wakeLock?.request("screen"); } catch {}
-  } catch (e) { stop(); showError(e); }
+  } catch (e) {
+    ctx.close().catch(() => {});
+    stop();
+    if (e && e.name === "NotAllowedError") {
+      showError(new Error("Microphone blocked. On iPhone or iPad: Settings app > your browser (Chrome or Safari) > turn on Microphone, then reload this page and tap Start again. If the browser asked and you tapped Don't Allow, use the site settings in the address bar to allow the microphone."));
+    } else showError(e);
+  }
 }
 
 function stop() {
