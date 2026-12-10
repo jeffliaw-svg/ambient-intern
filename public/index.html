@@ -4,42 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#f5f6f8">
+<meta name="theme-color" content="#f6f5f2">
 <title>Ambient Intern</title>
+<link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
   <div class="headInner">
-    <div class="brandRow">
-      <div class="brand"><span class="logo">A</span>Ambient Intern</div>
-      <div class="meters">
-        <span id="status" class="pill">Idle</span>
-        <span id="cost" class="pill" title="Spend this session">$0.000</span>
-      </div>
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".45"/><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".18"/></svg></span>
+      <span class="wordmark">Ambient Intern</span>
     </div>
-    <div class="actions">
-      <button id="settingsBtn" aria-label="Settings">Settings</button>
-      <button id="listenBtn" class="primary">Start listening</button>
-    </div>
+    <button id="settingsBtn" class="iconBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
   </div>
-</header>
-
-<section id="transcriptBar" aria-live="off">
-  <div id="transcript"></div>
   <form id="typeForm" autocomplete="off">
-    <input id="typeInput" placeholder="Type or paste a name, tweet or sentence">
-    <button type="submit" class="primary">Research</button>
+    <svg class="searchIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <input id="typeInput" placeholder="Look up a name, company or topic" enterkeyhint="search" aria-label="Look up a name, company or topic">
+    <button type="submit" class="primary goBtn" aria-label="Research"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button>
   </form>
-</section>
+</header>
 
 <main id="feed" aria-live="polite">
   <div id="empty" class="empty">
-    <h2>Your research intern is ready</h2>
-    <p>Tap <b>Start listening</b> and talk normally. Every name, company, product or unfamiliar term gets researched in a few seconds.</p>
-    <p class="muted">Nothing is recorded. The transcript lives only in this tab and is wiped after 10 minutes or when you close it.</p>
+    <p class="eyebrow">Listen mode</p>
+    <h1>Your research intern is ready.</h1>
+    <p class="lede">Tap <b>Start listening</b> and talk normally. Names, companies, products and unfamiliar terms get researched in a few seconds.</p>
+    <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>Nothing is recorded. The transcript lives only in this tab and is wiped after 10 minutes or when you close it.</span></p>
   </div>
 </main>
+
+<section id="dock" aria-label="Listening controls">
+  <div class="dockInner">
+    <div class="dockMeta">
+      <span id="status" class="status">Idle</span>
+      <span id="cost" class="cost" title="Spend this session">$0.000</span>
+    </div>
+    <div id="transcript" aria-live="off"></div>
+    <button id="listenBtn" class="primary listen">Start listening</button>
+  </div>
+</section>
 
 <dialog id="settings">
   <form method="dialog" id="settingsForm">
@@ -84,9 +88,11 @@
     <div class="more"></div>
     <div class="sources"></div>
     <div class="cardActions">
-      <button class="moreBtn">More</button>
-      <button class="goodBtn" title="Useful">Useful</button>
-      <button class="badBtn" title="Not relevant">Irrelevant</button>
+      <button class="moreBtn">Go deeper</button>
+      <span class="rate">
+        <button class="goodBtn iconBtn" title="Useful" aria-label="Useful"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7Zm0 0 4-7.5c1.4 0 2.3 1.2 2 2.5l-.8 3.5h5.6a2 2 0 0 1 2 2.4l-1.4 6.5a2 2 0 0 1-2 1.6H7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+        <button class="badBtn iconBtn" title="Not relevant" aria-label="Not relevant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1H7Zm0 0 4-7.5c1.4 0 2.3 1.2 2 2.5l-.8 3.5h5.6a2 2 0 0 1 2 2.4l-1.4 6.5a2 2 0 0 1-2 1.6H7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+      </span>
     </div>
   </article>
 </template>
