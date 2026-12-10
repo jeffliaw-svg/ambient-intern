@@ -242,7 +242,11 @@ registerProcessor("down", Down);`;
 async function getToken() {
   const r = await fetch("/api/token", { headers: headers() });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  if (!r.ok) {
+    const err = new Error(data.error || `HTTP ${r.status}`);
+    err.code = data.code || (r.status === 401 ? "access_code" : "");
+    throw err;
+  }
   return data.token;
 }
 
@@ -297,7 +301,8 @@ async function start() {
   } catch (e) {
     ctx.close().catch(() => {});
     stop();
-    if (e && ["NotAllowedError", "SecurityError", "NotFoundError", "NotReadableError"].includes(e.name)) showMicHelp(e.name);
+    if (e && e.code && SETUP_HELP[e.code]) showSetupHelp(e.code, e.message);
+    else if (e && ["NotAllowedError", "SecurityError", "NotFoundError", "NotReadableError"].includes(e.name)) showMicHelp(e.name);
     else showError(e);
   }
 }
@@ -372,10 +377,45 @@ export function micSteps(b, reason) {
   };
 }
 
+// Setup problems the person can fix themselves, in plain English.
+const VERCEL_ENV = "https://vercel.com/jeff-liaws-projects/ambient-intern-et7e/settings/environment-variables";
+const VERCEL_DEPLOYS = "https://vercel.com/jeff-liaws-projects/ambient-intern-et7e/deployments";
+const newKeySteps = (why) => ({
+  title: "Transcription needs a new Deepgram key",
+  why,
+  steps: [
+    `Sign in at <a href="https://console.deepgram.com" target="_blank" rel="noopener">console.deepgram.com</a> and open <b>API Keys</b>.`,
+    "Click <b>Create a New API Key</b>. Give it any name, and under permissions choose <b>Member</b> (not Default). Copy the key.",
+    `In <a href="${VERCEL_ENV}" target="_blank" rel="noopener">Vercel environment variables</a>, edit <b>DEEPGRAM_API_KEY</b> and paste the new key. Save.`,
+    `Open <a href="${VERCEL_DEPLOYS}" target="_blank" rel="noopener">Deployments</a>, tap the <b>⋯</b> menu on the top one, and choose <b>Redeploy</b>. Wait about a minute.`,
+    "Come back here and tap <b>Try again</b>.",
+  ],
+  alt: "Typing still works in the meantime: tap Type instead.",
+});
+const SETUP_HELP = {
+  deepgram_forbidden: newKeySteps("Deepgram rejected the key: it doesn't have permission to start live transcription. Keys with the Default permission can't; a Member key can."),
+  deepgram_unauthorized: newKeySteps("Deepgram didn't recognize the key. It may have been mistyped, deleted or expired."),
+  deepgram_missing: newKeySteps("No Deepgram key is set up for this app yet."),
+  deepgram_error: { title: "Transcription service didn't respond", why: "Deepgram returned an unexpected error. This is usually temporary.", steps: ["Wait a few seconds and tap <b>Try again</b>.", `If it keeps failing, check <a href="https://status.deepgram.com" target="_blank" rel="noopener">Deepgram's status page</a>.`], alt: "" },
+  access_code: { title: "Passphrase needed", why: "The app didn't accept the passphrase saved on this device.", steps: ["Tap <b>Type instead</b>, then <b>Settings</b> at the top.", "Re-enter the passphrase you set as <b>ACCESS_CODE</b> in Vercel, and tap Save.", "Tap <b>Start listening</b> again."], alt: "" },
+};
+
+function showSetupHelp(code, detail) {
+  const h = SETUP_HELP[code];
+  $("#helpTitle").textContent = h.title;
+  $("#micWhy").textContent = h.why;
+  $("#micSteps").innerHTML = h.steps.map((x) => `<li>${x}</li>`).join("");
+  $("#micAlt").textContent = [h.alt, detail ? `(Details: ${detail})` : ""].filter(Boolean).join(" ");
+  $("#micCopy").hidden = true;
+  setStatus("Setup needed");
+  if (!$("#micHelp").open) $("#micHelp").showModal();
+}
+
 function showMicHelp(reason) {
   const b = detectBrowser();
   const help = micSteps(b, reason);
-  if (help.why) $("#micWhy").textContent = help.why;
+  $("#helpTitle").textContent = "Let's turn on the microphone";
+  $("#micWhy").textContent = help.why || "Your browser blocked microphone access, so Listen mode can't hear anything yet. This takes about 30 seconds to fix.";
   $("#micSteps").innerHTML = help.steps.map((x) => `<li>${x}</li>`).join("");
   $("#micAlt").textContent = help.alt || "";
   $("#micCopy").hidden = !help.copy;
