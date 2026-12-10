@@ -17,6 +17,12 @@ before(async () => {
     let raw = ""; for await (const c of req) raw += c;
     const body = raw ? JSON.parse(raw) : {};
     calls.push({ url: req.url, body, headers: req.headers });
+    if (req.url.startsWith("/brave") && req.url.includes("Surapeni")) {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ web: { results: [
+        { title: "Raj Surapeni - Blackstone", url: "https://www.blackstone.com/people/raj-surapeni/", description: "Managing Director" },
+      ] } }));
+    }
     if (req.url.startsWith("/brave")) {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ web: { results: [
@@ -38,6 +44,15 @@ before(async () => {
         ]);
       }
       res.writeHead(200, { "content-type": "application/json" });
+      if (JSON.stringify(body.system || "").includes("misheard")) {
+        return res.end(JSON.stringify({
+          id: "m3", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null, usage,
+          content: [{ type: "text", text: JSON.stringify({ variants: [
+            { name: "Raj Suryapeni", query: "Raj Suryapeni Blackstone" },
+            { name: "Raj Surapeni", query: "Raj Surapeni Blackstone" },
+          ] }) }],
+        }));
+      }
       return res.end(JSON.stringify({
         id: "m2", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null, usage,
         content: [{ type: "text", text: JSON.stringify({ entities: [
@@ -102,4 +117,26 @@ test("more uses Sonnet with server-side fallback and three searches", async () =
   assert.equal(call.body.model, "claude-sonnet-5-5");
   assert.equal(call.body.fallbacks, "default");
   assert.match(call.headers["anthropic-beta"] || "", /server-side-fallback-2026-07-01/);
+});
+
+test("research retries alternate spellings when the name isn't found", async () => {
+  calls.length = 0;
+  const r = await fetch(`${base}/api/research`, { method: "POST", headers: { "content-type": "application/json", "x-access-code": "abc" },
+    body: JSON.stringify({ name: "Raj Suryapini", type: "person", query: "Raj Suryapini Blackstone", context: "I met Raj Suryapini from Blackstone" }) });
+  const lines = (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
+  const renamed = lines.find((l) => l.stage === "renamed");
+  assert.equal(renamed?.name, "Raj Surapeni");
+  assert.equal(renamed?.heard, "Raj Suryapini");
+  const src = lines.find((l) => l.stage === "sources");
+  assert.match(src.sources[0].url, /raj-surapeni/);
+  assert.equal(calls.filter((c) => c.url.startsWith("/brave")).length, 3);
+  assert.ok(lines.at(-1).stage === "done");
+});
+
+test("research does not respell when results mention the name", async () => {
+  calls.length = 0;
+  await (await fetch(`${base}/api/research`, { method: "POST", headers: { "content-type": "application/json", "x-access-code": "abc" },
+    body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard" }) })).text();
+  assert.equal(calls.filter((c) => c.url.startsWith("/brave")).length, 1);
+  assert.equal(calls.filter((c) => c.url.startsWith("/v1/messages")).length, 1);
 });

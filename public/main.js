@@ -156,7 +156,9 @@ async function research(ent, card, spokenAt) {
   const body = card.querySelector(".body");
   try {
     await streamNdjson("/api/research", { ...ent, context: contextText(), profile: profileText() }, (m) => {
-      if (m.stage === "sources") {
+      if (m.stage === "renamed") {
+        renameCard(card, m.name, m.heard);
+      } else if (m.stage === "sources") {
         card._sources = m.sources;
         renderSources(card);
       } else if (m.stage === "delta") {
@@ -173,6 +175,20 @@ async function research(ent, card, spokenAt) {
   } catch (e) {
     body.innerHTML = `<span class="error">${esc(e.message)}</span>`;
   }
+}
+
+// The name was misheard; show the corrected spelling and teach transcription to expect it.
+function renameCard(card, name, heard) {
+  card._ent = { ...card._ent, name, query: name };
+  card.querySelector(".name").textContent = name;
+  const note = document.createElement("div");
+  note.className = "heardAs";
+  note.style.cssText = "font-size:12px;color:var(--muted);margin-top:2px";
+  note.textContent = `Heard as "${heard}"`;
+  card.querySelector(".cardHead").after(note);
+  known.set(name.toLowerCase(), card);
+  const terms = store.keyterms.split(",").map((t) => t.trim()).filter(Boolean);
+  if (!terms.some((t) => t.toLowerCase() === name.toLowerCase())) store.keyterms = [...terms, name].slice(-50).join(", ");
 }
 
 async function more(card) {
