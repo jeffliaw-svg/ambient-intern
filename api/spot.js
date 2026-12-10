@@ -14,12 +14,19 @@ const Spotted = z.object({
       query: z.string().describe("A web search query that will find this specific thing, using context to disambiguate"),
     })
   ),
+  questions: z.array(
+    z.object({
+      question: z.string().describe("The question, rewritten as one complete, self-contained question"),
+      query: z.string().describe("A web search query that will find the answer"),
+    })
+  ).describe("Explicit questions asked out loud in the NEW SEGMENT"),
 });
 
 export const SPOT_SYSTEM = `You are the spotter for a live research assistant. The user is listening to a conversation; a transcript streams in.
 From the NEW SEGMENT only, list every proper noun or unfamiliar term the user might want instant background on: people, companies, organizations, products, places, events, books/films/songs, and specialized terms (medical, financial, technical).
 Be generous: when in doubt, include it. Skip only filler, the user's own name, generic words, days, months, and anything in ALREADY COVERED.
 The transcript comes from speech recognition, so names may be misspelled; correct the display name when the right spelling is obvious from context.
+Also list every explicit question someone asks out loud in the NEW SEGMENT that could be answered with facts (for example "why has Palo Alto's stock run so much?" or "how big is Blackstone's credit business?"). Speech recognition may split a question across lines, so use the recent conversation to complete it, and resolve pronouns so the question stands on its own. Skip small talk ("how are you?") and questions already in ALREADY COVERED.
 For each item write a search query that pins down the specific thing, adding context words from the conversation (for example an organization or city mentioned nearby) so a common name finds the right person.`;
 
 export default async function handler(req, res) {
@@ -46,7 +53,10 @@ export default async function handler(req, res) {
     const entities = (msg.parsed_output?.entities || []).filter(
       (e) => e.name && !knownSet.has(e.name.toLowerCase())
     );
-    sendJson(res, 200, { entities, cost: tokenCost(MODEL, msg.usage), ms: Date.now() - t0 });
+    const questions = (msg.parsed_output?.questions || []).filter(
+      (q) => q.question && !knownSet.has(q.question.toLowerCase())
+    );
+    sendJson(res, 200, { entities, questions, cost: tokenCost(MODEL, msg.usage), ms: Date.now() - t0 });
   } catch (e) {
     sendJson(res, 500, { error: String(e.message || e) });
   }

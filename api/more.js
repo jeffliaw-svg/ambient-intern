@@ -3,7 +3,8 @@ import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, to
 
 const MODEL = "claude-sonnet-5-5";
 
-const MORE_SYSTEM = `You are a sharp research analyst briefing the user in real time. Using ONLY the numbered search results, write a deeper profile of the item in under 220 words: a two-sentence overview, then short sections with bold labels for the most decision-useful facts (for a person: career, companies and boards, notable deals or work, public commentary; for a company: business, scale, ownership, leadership, competitors, recent news; for a product or term: how it works, pros and cons, cost, alternatives). Tailor emphasis to the user and the conversation. Cite inline like [3]. Never include home addresses, phone numbers, emails or family details. Flag uncertainty when sources conflict or may be about a different person with the same name.`;
+const MORE_SYSTEM = `You are a sharp research analyst briefing the user in real time. Using ONLY the numbered search results, write a deeper profile of the item in under 220 words: a two-sentence overview, then short sections with bold labels for the most decision-useful facts (for a person: career, companies and boards, notable deals or work, public commentary; for a company: business, scale, ownership, leadership, competitors, recent news; for a product or term: how it works, pros and cons, cost, alternatives). Tailor emphasis to the user and the conversation. Cite inline like [3]. Never include home addresses, phone numbers, emails or family details. Flag uncertainty when sources conflict or may be about a different person with the same name.
+If the item is a QUESTION, instead give a fuller answer: the direct answer first, then the main drivers or reasons with numbers, then the counterpoints or risks.`;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
@@ -14,7 +15,7 @@ export default async function handler(req, res) {
   let cost = 0;
   try {
     const q = query || name;
-    const extra = type === "person" ? `${q} career board founder` : type === "company" ? `${q} revenue ownership competitors` : `${q} review pros cons`;
+    const extra = type === "person" ? `${q} career board founder` : type === "company" ? `${q} revenue ownership competitors` : type === "question" ? `${q} analysis explained` : `${q} review pros cons`;
     const batches = await Promise.all([webSearch(q, 6), webSearch(extra, 6), webSearch(`${q} news`, 4)]);
     cost += 3 * PRICES.search;
     const seen = new Set();
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
         content: [
           profile ? `ABOUT THE USER: ${profile.slice(0, 1500)}` : "",
           `CONVERSATION SO FAR: ${context.slice(-2500)}`,
-          `ITEM: ${name} (${type})`,
+          type === "question" ? `QUESTION: ${name}` : `ITEM: ${name} (${type})`,
           `SEARCH RESULTS:\n${sourcesBlock(results)}`,
         ].filter(Boolean).join("\n\n"),
       }],
