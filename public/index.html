@@ -43,7 +43,10 @@
       <span id="cost" class="cost" title="Spend this session">$0.000</span>
     </div>
     <div id="transcript" aria-live="off"></div>
-    <button id="listenBtn" class="primary listen">Start listening</button>
+    <div class="dockBtns">
+      <button id="saveBtn" class="saveBtn" hidden title="Pick notes to email, copy or save as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span>Save<span class="wideOnly"> notes</span></span><span id="saveCount" class="saveCount"></span></button>
+      <button id="listenBtn" class="primary listen">Start listening</button>
+    </div>
   </div>
 </section>
 
@@ -78,6 +81,28 @@
     <button type="button" id="micRetry" class="primary">Try again</button>
   </div>
 </dialog>
+
+<dialog id="saveDlg" aria-labelledby="saveTitle">
+  <button type="button" id="saveClose" class="iconBtn closeBtn" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <p class="eyebrow">End of session</p>
+  <h2 id="saveTitle">Keep what matters</h2>
+  <p class="muted saveLede">Tick the notes to keep. Only those leave this screen; the transcript is never included. Everything else is wiped when you close the tab.</p>
+  <div class="pickBar">
+    <span id="pickCount"></span>
+    <span class="pickPresets"><button type="button" id="pickRec">Recommended</button><button type="button" id="pickAll">All</button><button type="button" id="pickNone">None</button></span>
+  </div>
+  <ul id="pickList"></ul>
+  <label class="check"><input type="checkbox" id="incSources" checked> Include source links</label>
+  <div class="exportRow">
+    <button type="button" id="shareBtn" class="primary exportBtn">Share or email</button>
+    <button type="button" id="copyBtn" class="exportBtn">Copy</button>
+    <button type="button" id="pdfBtn" class="exportBtn">PDF</button>
+  </div>
+  <p id="saveStatus" class="saveStatus" role="status"></p>
+  <div class="saveFoot"><button type="button" id="clearFeed" class="linkBtn">Clear feed</button></div>
+</dialog>
+
+<div id="printout" aria-hidden="true"></div>
 
 <template id="cardTpl">
   <article class="card">
