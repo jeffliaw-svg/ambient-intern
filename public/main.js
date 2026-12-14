@@ -3,6 +3,8 @@
 // phrase goes to /api/spot, and each spotted name to /api/research.
 // The transcript exists only in this tab's memory and is wiped after 10 minutes.
 
+import { recommend, whyRecommended, toPlainText, toHtml, sessionTitle } from "./session-export.js";
+
 const $ = (s) => document.querySelector(s);
 const store = {
   get code() { return localStorage.getItem("ai.code") || ""; },
@@ -24,6 +26,7 @@ let finals = [];            // [{t, text}] in memory only
 const known = new Map();    // lowercased name -> card element (this session)
 let costTotal = 0;
 let listening = false, ws = null, audio = null, sttStart = 0, sttMinutes = 0;
+let cardSeq = 0;
 
 // ---------- helpers ----------
 function addCost(c) { costTotal += c || 0; renderCost(); }
@@ -156,10 +159,12 @@ function makeCard(ent, spokenAt) {
   node.querySelector(".name").textContent = ent.name;
   node.querySelector(".timing").textContent = `on screen ${((Date.now() - spokenAt) / 1000).toFixed(1)}s`;
   node._ent = ent; node._born = Date.now(); node._sources = [];
+  node._id = ++cardSeq; node._at = Date.now(); node._state = "pending"; node._text = ""; node._more = ""; node._moreSources = [];
   node.querySelector(".moreBtn").onclick = () => more(node);
-  node.querySelector(".goodBtn").onclick = (e) => { rate(ent, "good"); e.target.classList.add("on"); };
-  node.querySelector(".badBtn").onclick = () => { rate(ent, "bad"); node.remove(); };
+  node.querySelector(".goodBtn").onclick = (e) => { rate(node._ent, "good"); node._useful = true; e.target.classList.add("on"); };
+  node.querySelector(".badBtn").onclick = () => { rate(node._ent, "bad"); node.remove(); updateSaveBtn(); };
   $("#feed").prepend(node);
+  updateSaveBtn();
   return node;
 }
 
@@ -176,15 +181,19 @@ async function research(ent, card, spokenAt) {
       } else if (m.stage === "delta") {
         if (!text) card.querySelector(".timing").textContent += ` · facts ${((Date.now() - spokenAt) / 1000).toFixed(1)}s`;
         text += m.text;
+        card._text = text;
         body.innerHTML = renderText(text, card._sources);
       } else if (m.stage === "done") {
         addCost(m.cost);
       } else if (m.stage === "error") {
         addCost(m.cost);
+        card._state = "error";
         body.innerHTML = `<span class="error">${esc(m.error)}</span>`;
       }
     });
+    if (card._state === "pending") card._state = text ? "done" : "error";
   } catch (e) {
+    card._state = "error";
     body.innerHTML = `<span class="error">${esc(e.message)}</span>`;
   }
 }
@@ -197,6 +206,7 @@ function renameCard(card, name, heard) {
   note.className = "heardAs";
   note.style.cssText = "font-size:12px;color:var(--muted);margin-top:2px";
   note.textContent = `Heard as "${heard}"`;
+  card._heard = heard;
   card.querySelector(".cardHead").after(note);
   known.set(name.toLowerCase(), card);
   const terms = store.keyterms.split(",").map((t) => t.trim()).filter(Boolean);
@@ -211,11 +221,12 @@ async function more(card) {
   try {
     await streamNdjson("/api/more", { ...card._ent, context: contextText(), profile: profileText() }, (m) => {
       if (m.stage === "sources") sources = m.sources;
-      else if (m.stage === "delta") { text += m.text; out.innerHTML = renderText(text, sources); }
+      else if (m.stage === "delta") { text += m.text; card._more = text; out.innerHTML = renderText(text, sources); }
       else if (m.stage === "done") addCost(m.cost);
       else if (m.stage === "error") { addCost(m.cost); out.innerHTML = `<span class="error">${esc(m.error)}</span>`; }
     });
-    if (sources.length) { card._sources = sources; renderSources(card); }
+    if (text) card._deeper = true;
+    if (sources.length) { card._firstSources ??= card._sources; card._moreSources = sources; card._sources = sources; renderSources(card); }
   } catch (e) { out.innerHTML = `<span class="error">${esc(e.message)}</span>`; }
 }
 
@@ -343,7 +354,152 @@ function stop() {
   ws = null;
   if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
   renderCost();
+  // End of a session: nudge toward saving if there's anything worth keeping.
+  if (collectNotes().some((n) => n.state === "done")) $("#saveBtn").classList.add("nudge");
 }
+
+// ---------- end-of-session save and share ----------
+// Everything here runs on the device. Notes are only sent anywhere when the
+// person taps Share/Email, Copy or PDF, and then only the ones they ticked.
+const EMPTY_HTML = $("#empty").outerHTML;
+let picked = new Set();
+
+function collectNotes() {
+  // Feed order is newest first; saved notes read oldest first, like minutes.
+  return [...document.querySelectorAll("#feed .card")]
+    .filter((c) => c._id)
+    .map((c) => ({
+      id: c._id, type: c._ent.type, name: c._ent.name, heardAs: c._heard || "",
+      text: c._text, more: c._more, sources: c._firstSources || c._sources, moreSources: c._moreSources,
+      useful: !!c._useful, deeper: !!c._deeper, at: c._at, state: c._state,
+    }))
+    .sort((a, b) => a.at - b.at);
+}
+
+function updateSaveBtn() {
+  const n = collectNotes().length;
+  $("#saveBtn").hidden = n === 0;
+  $("#saveCount").textContent = n ? String(n) : "";
+}
+
+function openSave() {
+  const notes = collectNotes();
+  picked = recommend(notes);
+  renderPickList(notes);
+  $("#saveStatus").textContent = "";
+  $("#clearFeed").textContent = "Clear feed";
+  $("#saveBtn").classList.remove("nudge");
+  $("#saveDlg").showModal();
+}
+
+function renderPickList(notes = collectNotes()) {
+  $("#pickList").innerHTML = notes.map((n) => {
+    const ok = n.state === "done";
+    const why = whyRecommended(n);
+    const note = !ok ? (n.state === "pending" ? "Still researching" : "No result") : why;
+    return `<li><label class="pick${ok ? "" : " off"}">
+      <input type="checkbox" data-id="${n.id}" ${picked.has(n.id) ? "checked" : ""} ${ok ? "" : "disabled"}>
+      <span class="pickText"><span class="pickType">${esc(n.type === "question" ? "answer" : n.type)}</span>
+      <span class="pickName">${esc(n.name)}</span>
+      ${note ? `<span class="pickWhy">${esc(note)}</span>` : ""}</span></label></li>`;
+  }).join("");
+  updatePickCount(notes);
+}
+
+function updatePickCount(notes = collectNotes()) {
+  const ready = notes.filter((n) => n.state === "done").length;
+  $("#pickCount").textContent = `${picked.size} of ${ready} selected`;
+  for (const b of document.querySelectorAll("#saveDlg .exportBtn")) b.disabled = picked.size === 0;
+}
+
+function pickedNotes() {
+  return collectNotes().filter((n) => picked.has(n.id) && n.state === "done");
+}
+function exportOpts() { return { includeSources: $("#incSources").checked }; }
+
+async function copyNotes(notes) {
+  const text = toPlainText(notes, exportOpts());
+  const html = toHtml(notes, exportOpts());
+  try {
+    // Rich copy keeps headings, bullets and links when pasted into Mail, Notes, Gmail or Word.
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/plain": new Blob([text], { type: "text/plain" }),
+      "text/html": new Blob([html], { type: "text/html" }),
+    })]);
+  } catch {
+    await navigator.clipboard.writeText(text);
+  }
+}
+
+async function shareNotes() {
+  const notes = pickedNotes();
+  if (!notes.length) return;
+  const text = toPlainText(notes, exportOpts());
+  const title = sessionTitle(notes);
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text });
+      $("#saveStatus").textContent = "Shared.";
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return; // they closed the share sheet
+    }
+  }
+  // No share sheet (most desktop browsers): copy, then open a new email.
+  try { await copyNotes(notes); } catch {}
+  location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+  $("#saveStatus").textContent = "Opening your email app. The notes are also copied, in case the email comes up empty.";
+}
+
+function printNotes() {
+  const notes = pickedNotes();
+  if (!notes.length) return;
+  $("#printout").innerHTML = toHtml(notes, exportOpts());
+  const prevTitle = document.title;
+  document.title = sessionTitle(notes); // becomes the PDF's suggested file name
+  $("#saveDlg").close();
+  document.body.classList.add("printing");
+  // Some browsers (iPad Safari) render the print preview after print() returns,
+  // so tidy up on the next tap back in the app rather than on "afterprint".
+  const done = () => { document.body.classList.remove("printing"); $("#printout").innerHTML = ""; document.title = prevTitle; };
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => document.addEventListener("pointerdown", done, { once: true }), 300);
+  }, 50);
+}
+
+function clearFeed() {
+  for (const c of document.querySelectorAll("#feed .card")) c.remove();
+  known.clear();
+  finals = [];
+  renderTranscript("");
+  if (!$("#empty")) $("#feed").insertAdjacentHTML("afterbegin", EMPTY_HTML);
+  updateSaveBtn();
+}
+
+$("#saveBtn").onclick = openSave;
+$("#saveClose").onclick = () => $("#saveDlg").close();
+$("#pickList").onchange = (e) => {
+  const id = Number(e.target.dataset.id);
+  if (e.target.checked) picked.add(id); else picked.delete(id);
+  updatePickCount();
+};
+$("#pickAll").onclick = () => { picked = new Set(collectNotes().filter((n) => n.state === "done").map((n) => n.id)); renderPickList(); };
+$("#pickRec").onclick = () => { picked = recommend(collectNotes()); renderPickList(); };
+$("#pickNone").onclick = () => { picked = new Set(); renderPickList(); };
+$("#shareBtn").onclick = shareNotes;
+$("#copyBtn").onclick = async () => {
+  const notes = pickedNotes();
+  try { await copyNotes(notes); $("#saveStatus").textContent = `Copied ${notes.length} note${notes.length === 1 ? "" : "s"}. Paste into Mail, Notes or anywhere.`; }
+  catch { $("#saveStatus").textContent = "Couldn't copy on this browser. Try Share or PDF."; }
+};
+$("#pdfBtn").onclick = printNotes;
+$("#clearFeed").onclick = (e) => {
+  // Two taps, so a stray tap can't wipe the session.
+  if (e.target.textContent !== "Tap again to clear") { e.target.textContent = "Tap again to clear"; return; }
+  clearFeed();
+  $("#saveDlg").close();
+};
 
 // ---------- microphone help: a fix-it path tailored to the browser ----------
 function detectBrowser() {
@@ -480,4 +636,4 @@ $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
 
 // Expose for tests.
-window.__intern = { renderText, handleSegment, micSteps, showMicHelp };
+window.__intern = { renderText, handleSegment, micSteps, showMicHelp, collectNotes, makeCard, openSave };
