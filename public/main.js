@@ -116,14 +116,15 @@ function renderTranscript(interim) {
 let spotChain = Promise.resolve();
 function handleSegment(segment, spokenAt) {
   // Run spot calls one after another so "known" stays accurate.
-  spotChain = spotChain.then(() => spot(segment, spokenAt)).catch((e) => showError(e));
+  const queuedAt = Date.now();
+  spotChain = spotChain.then(() => spot(segment, spokenAt, Date.now() - queuedAt)).catch((e) => showError(e));
 }
 
-async function spot(segment, spokenAt) {
+async function spot(segment, spokenAt, queuedMs = 0) {
   const r = await fetch("/api/spot", {
     method: "POST", headers: headers(),
     body: JSON.stringify({
-      segment, context: contextText(), profile: profileText(),
+      segment, context: contextText(), profile: profileText(), queuedMs,
       known: [...known.keys(), ...store.ratings.filter((x) => x.v === "bad").map((x) => x.name.toLowerCase())],
     }),
   });

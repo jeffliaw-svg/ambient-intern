@@ -1,5 +1,5 @@
 // "More" button: a deeper profile from several searches and a stronger model.
-import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES } from "../lib/common.mjs";
+import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES, tokens } from "../lib/common.mjs";
 
 const MODEL = "claude-sonnet-5-5";
 
@@ -17,6 +17,7 @@ export default async function handler(req, res) {
     const q = query || name;
     const extra = type === "person" ? `${q} career board founder` : type === "company" ? `${q} revenue ownership competitors` : type === "question" ? `${q} analysis explained` : `${q} review pros cons`;
     const batches = await Promise.all([webSearch(q, 6), webSearch(extra, 6), webSearch(`${q} news`, 4)]);
+    const searchMs = Date.now() - t0;
     cost += 3 * PRICES.search;
     const seen = new Set();
     const results = batches.flat().filter((r) => !seen.has(r.url) && seen.add(r.url)).slice(0, 12);
@@ -40,13 +41,18 @@ export default async function handler(req, res) {
         ].filter(Boolean).join("\n\n"),
       }],
     });
+    const tModel = Date.now();
+    let firstTextMs = 0;
     for await (const ev of stream) {
-      if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") send({ stage: "delta", text: ev.delta.text });
+      if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+        if (!firstTextMs) firstTextMs = Date.now() - tModel;
+        send({ stage: "delta", text: ev.delta.text });
+      }
     }
     const final = await stream.finalMessage();
     cost += tokenCost(MODEL, final.usage);
     if (final.stop_reason === "refusal") send({ stage: "delta", text: "\n(The model declined to write this one.)" });
-    console.log(JSON.stringify({ usage: "more", type, cost, ms: Date.now() - t0 }));
+    console.log(JSON.stringify({ usage: "more", type, cost, ms: Date.now() - t0, searchMs, firstTextMs, ...tokens(final.usage) }));
     send({ stage: "done", cost, ms: Date.now() - t0 });
   } catch (e) {
     send({ stage: "error", error: String(e.message || e), cost });
