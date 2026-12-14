@@ -8,6 +8,7 @@ This is Phase 1 (Listen mode) of the build plan. The Chrome extension comes in P
 
 - Nothing is recorded. Audio streams to the transcription service and is not saved by this app.
 - The transcript exists only in the open browser tab, and lines older than 10 minutes are wiped. Closing the tab wipes everything.
+- **Save notes** (end of session): pick which notes to keep, then Share or email, Copy, or PDF. This all happens on the device; only the ticked notes are included, never the transcript. "Clear feed" wipes the session immediately.
 - Ratings keep only metadata (name, type, useful or not), stored in the browser.
 - People lookups stick to public professional facts. Home addresses, phone numbers and family details are excluded.
 - It only listens while the page is open and on screen, and the device shows its microphone indicator.
