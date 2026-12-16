@@ -34,6 +34,8 @@ Each item shows how many seconds it took from the phrase ending to the item appe
 - **Access code**: the passphrase set as `ACCESS_CODE`, so nobody else can use your keys.
 - **About me**: a few lines about you; it shapes what gets emphasized.
 - **Names to listen for**: helps transcription spell names you expect (for example Onyx, Kalshi).
+- **Transcript window**: how much recent speech the tappable transcript at the top shows (30 seconds to 10 minutes).
+- **Sensitivity** (in the listening bar): Tap only, Low, Medium (default) or High. The spotter rates each name and question 1 to 5 for importance; lower levels show only the top-rated ones, cap cards per minute, and batch speech into fewer spotting calls, which also cuts cost. Anything held back is underlined with dots in the transcript; tap it (or any word, or a selected phrase) to research it.
 
 ## Running it
 

@@ -25,6 +25,15 @@
   </form>
 </header>
 
+<section id="tx" aria-label="Live transcript">
+  <div class="txHead">
+    <span class="txTitle">Transcript <span class="txWindow"></span></span>
+    <span class="txTip">Tap any word to research it</span>
+  </div>
+  <div class="txLines" aria-live="off"></div>
+  <button type="button" class="txSearchSel primary" hidden></button>
+</section>
+
 <main id="feed" aria-live="polite">
   <div id="empty" class="empty">
     <p class="eyebrow">Listen mode</p>
@@ -40,7 +49,11 @@
       <span id="status" class="status">Idle</span>
       <span id="cost" class="cost" title="Spend this session">$0.000</span>
     </div>
-    <div id="transcript" aria-live="off"></div>
+    <div class="levelRow">
+      <span class="levelLabel" id="levelLabel">Sensitivity</span>
+      <div id="level" class="segmented" role="radiogroup" aria-labelledby="levelLabel"></div>
+    </div>
+    <p id="levelHint" class="levelHint"></p>
     <button id="listenBtn" class="primary listen">Start listening</button>
   </div>
 </section>
@@ -48,6 +61,15 @@
 <dialog id="settings">
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
+    <label>Transcript at the top shows the last
+      <select id="txWindowSel">
+        <option value="30000">30 seconds</option>
+        <option value="60000">1 minute</option>
+        <option value="120000">2 minutes</option>
+        <option value="300000">5 minutes</option>
+        <option value="600000">10 minutes (everything kept)</option>
+      </select>
+    </label>
     <label>Access code
       <input id="accessCode" type="password" autocomplete="off" placeholder="Set when the app was deployed">
     </label>

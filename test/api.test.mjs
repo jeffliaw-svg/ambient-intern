@@ -56,9 +56,9 @@ before(async () => {
       return res.end(JSON.stringify({
         id: "m2", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null, usage,
         content: [{ type: "text", text: JSON.stringify({ entities: [
-          { name: "Cologuard", type: "product", query: "Cologuard stool DNA test" },
-          { name: "Already Seen", type: "person", query: "x" },
-        ], questions: [{ question: "How accurate is Cologuard?", query: "Cologuard accuracy" }] }) }],
+          { name: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 },
+          { name: "Already Seen", type: "person", query: "x", importance: 2 },
+        ], questions: [{ question: "How accurate is Cologuard?", query: "Cologuard accuracy", importance: 4 }] }) }],
       }));
     }
     res.writeHead(404); res.end();
@@ -95,7 +95,7 @@ test("spot returns entities, drops already-known ones, and reports cost", async 
 });
 
 test("research streams sources, text deltas, then done", async () => {
-  const r = await fetch(base + "/api/research", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard stool DNA test" }) });
+  const r = await fetch(base + "/api/research", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 }) });
   const lines = (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].stage, "sources");
   assert.equal(lines[0].sources[0].url, "https://www.cologuard.com/");
