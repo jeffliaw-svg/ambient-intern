@@ -3,12 +3,19 @@
 // phrase goes to /api/spot, and each spotted name to /api/research.
 // The transcript exists only in this tab's memory and is wiped after 10 minutes.
 
+import { LEVELS, ORDER, levelOf, createGate } from "./sensitivity.js";
+import { createTranscript } from "./transcript.js";
+
 const $ = (s) => document.querySelector(s);
 const store = {
   get code() { return localStorage.getItem("ai.code") || ""; },
   set code(v) { localStorage.setItem("ai.code", v); },
   get profile() { return localStorage.getItem("ai.profile") || ""; },
   set profile(v) { localStorage.setItem("ai.profile", v); },
+  get level() { return levelOf(localStorage.getItem("ai.level")); },
+  set level(v) { localStorage.setItem("ai.level", levelOf(v)); },
+  get txWindow() { return Number(localStorage.getItem("ai.txWindow")) || 120000; },
+  set txWindow(v) { localStorage.setItem("ai.txWindow", String(v)); },
   get keyterms() { return localStorage.getItem("ai.keyterms") || ""; },
   set keyterms(v) { localStorage.setItem("ai.keyterms", v); },
   // Ratings keep metadata only: name, type, verdict. Never transcript text.
@@ -97,30 +104,53 @@ async function streamNdjson(url, body, onMsg) {
 }
 
 // ---------- transcript ----------
+const transcript = createTranscript($("#tx"), {
+  getFinals: () => finals,
+  windowMs: store.txWindow,
+  onSearch: (item) => lookUp(item),
+  onJump: (item) => jumpTo(item),
+});
 function addFinal(text) {
   finals.push({ t: Date.now(), text });
   wipeOld();
-  renderTranscript("");
+  transcript.render();
 }
 function wipeOld() {
   const cut = Date.now() - WIPE_AFTER_MS;
   finals = finals.filter((f) => f.t >= cut);
 }
 setInterval(wipeOld, 30000);
-function renderTranscript(interim) {
-  const recent = finals.slice(-3).map((f) => `<div>${esc(f.text)}</div>`).join("");
-  $("#transcript").innerHTML = recent + (interim ? `<div class="interim">${esc(interim)}</div>` : "");
-}
+function renderTranscript(interim) { transcript.interim(interim); }
 
 // ---------- spotting and research ----------
+// Sensitivity decides how often speech is sent for spotting and which spotted
+// items become cards (see sensitivity.js). Typed and tapped lookups skip both.
+const gate = createGate();
 let spotChain = Promise.resolve();
-function handleSegment(segment, spokenAt) {
+let batch = [], batchAt = 0, batchTimer = null;
+function handleSegment(segment, spokenAt, { manual = false } = {}) {
+  if (manual) return queueSpot(segment, spokenAt, true);
+  const lv = LEVELS[store.level];
+  if (!lv.spot) return; // Tap only: no automatic spotting at all
+  batch.push(segment);
+  if (!batchAt) batchAt = spokenAt;
+  if (!lv.batchMs) flushBatch();
+  else if (!batchTimer) batchTimer = setTimeout(flushBatch, lv.batchMs);
+}
+function flushBatch() {
+  clearTimeout(batchTimer); batchTimer = null;
+  if (!batch.length) return;
+  const text = batch.join(" "), at = batchAt;
+  batch = []; batchAt = 0;
+  queueSpot(text, at, false);
+}
+function queueSpot(segment, spokenAt, manual) {
   // Run spot calls one after another so "known" stays accurate.
   const queuedAt = Date.now();
-  spotChain = spotChain.then(() => spot(segment, spokenAt, Date.now() - queuedAt)).catch((e) => showError(e));
+  spotChain = spotChain.then(() => spot(segment, spokenAt, Date.now() - queuedAt, manual)).catch((e) => showError(e));
 }
 
-async function spot(segment, spokenAt, queuedMs = 0) {
+async function spot(segment, spokenAt, queuedMs = 0, manual = false) {
   const r = await fetch("/api/spot", {
     method: "POST", headers: headers(),
     body: JSON.stringify({
@@ -131,23 +161,43 @@ async function spot(segment, spokenAt, queuedMs = 0) {
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
   addCost(data.cost);
-  for (const ent of data.entities) {
-    const key = ent.name.toLowerCase();
-    if (known.has(key)) continue;
-    const card = makeCard(ent, spokenAt);
-    known.set(key, card);
-    research(ent, card, spokenAt);
-  }
-  for (const q of data.questions || []) {
-    const key = q.question.toLowerCase();
-    if (known.has(key)) continue;
-    const ent = { name: q.question, type: "question", query: q.query };
-    const card = makeCard(ent, spokenAt);
+  const items = [
+    ...data.entities.map((e) => ({ ...e, kind: "entity" })),
+    ...(data.questions || []).map((q) => ({ name: q.question, type: "question", query: q.query, importance: q.importance, kind: "question" })),
+  ].filter((it) => !known.has(it.name.toLowerCase()));
+  const { show, skip } = gate.pick(items, store.level, { manual });
+  for (const it of skip) if (it.kind === "entity") transcript.mark(it.name, "skip", it);
+  for (const it of show) showCard(it, spokenAt);
+}
+
+function showCard(ent, spokenAt) {
+  const key = ent.name.toLowerCase();
+  if (known.has(key)) return known.get(key);
+  const card = makeCard(ent, spokenAt);
+  if (ent.type === "question") {
     card.classList.add("answer");
     card.querySelector(".type").textContent = "answer";
-    known.set(key, card);
-    research(ent, card, spokenAt);
   }
+  known.set(key, card);
+  if (ent.type !== "question") transcript.mark(ent.name, "hit", ent);
+  research(ent, card, spokenAt);
+  return card;
+}
+
+// Tapped in the transcript: research it now, whatever the sensitivity.
+function lookUp(item) {
+  const key = String(item.name).toLowerCase();
+  if (known.has(key)) return jumpTo(item);
+  const ent = { name: item.name, type: item.type || "term", query: item.query || item.name, kind: "entity" };
+  const card = showCard(ent, Date.now());
+  card.classList.add("asked");
+}
+function jumpTo(item) {
+  const card = known.get(String(item.name).toLowerCase());
+  if (!card || !card.isConnected) return;
+  card.classList.remove("old"); card._born = Date.now();
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
 }
 
 function makeCard(ent, spokenAt) {
@@ -338,6 +388,7 @@ async function start() {
 
 function stop() {
   if (listening) sttMinutes += (Date.now() - sttStart) / 60000;
+  flushBatch();
   listening = false;
   $("#listenBtn").textContent = "Start listening"; setStatus("Idle");
   try { ws?.send(JSON.stringify({ type: "CloseStream" })); ws?.close(); } catch {}
@@ -466,19 +517,37 @@ $("#typeForm").onsubmit = (e) => {
   if (!v) return;
   $("#typeInput").value = "";
   addFinal(v);
-  handleSegment(v, Date.now());
+  handleSegment(v, Date.now(), { manual: true });
 };
 $("#settingsBtn").onclick = () => {
+  $("#txWindowSel").value = String(store.txWindow);
   $("#accessCode").value = store.code; $("#profile").value = store.profile; $("#keyterms").value = store.keyterms;
   const r = store.ratings;
   $("#feedbackSummary").textContent = `${r.filter((x) => x.v === "good").length} marked useful, ${r.filter((x) => x.v === "bad").length} marked irrelevant (names and types only).`;
   $("#settings").showModal();
 };
 $("#settingsForm").onsubmit = () => {
+  store.txWindow = Number($("#txWindowSel").value) || 120000; transcript.setWindow(store.txWindow);
   store.code = $("#accessCode").value.trim(); store.profile = $("#profile").value.trim(); store.keyterms = $("#keyterms").value.trim();
 };
 $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").textContent = "Ratings cleared."; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
 
+// ---------- sensitivity control ----------
+function renderLevel() {
+  const k = store.level;
+  for (const b of document.querySelectorAll("#level button")) b.setAttribute("aria-checked", String(b.dataset.level === k));
+  $("#levelHint").textContent = LEVELS[k].hint;
+}
+$("#level").innerHTML = ORDER.map((k) => `<button type="button" role="radio" data-level="${k}">${LEVELS[k].label}</button>`).join("");
+$("#level").onclick = (e) => {
+  const b = e.target.closest("button[data-level]");
+  if (!b) return;
+  store.level = b.dataset.level;
+  flushBatch(); // don't hold speech under the old level's timer
+  renderLevel();
+};
+renderLevel();
+
 // Expose for tests.
-window.__intern = { renderText, handleSegment, micSteps, showMicHelp };
+window.__intern = { renderText, handleSegment, micSteps, showMicHelp, addFinal, spot, transcript, store };
