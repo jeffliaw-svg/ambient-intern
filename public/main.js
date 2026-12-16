@@ -3,6 +3,8 @@
 // phrase goes to /api/spot, and each spotted name to /api/research.
 // The transcript exists only in this tab's memory and is wiped after 10 minutes.
 
+import { createCheckIn } from "./checkin.js";
+
 const $ = (s) => document.querySelector(s);
 const store = {
   get code() { return localStorage.getItem("ai.code") || ""; },
@@ -324,6 +326,7 @@ async function start() {
     src.connect(node);
     audio = { stream, ctx, node };
     await openSocket();
+    checkIn.begin();
     // Keep the screen awake while listening, where supported.
     try { audio.lock = await navigator.wakeLock?.request("screen"); } catch {}
   } catch (e) {
@@ -336,6 +339,7 @@ async function start() {
 }
 
 function stop() {
+  checkIn.end();
   if (listening) sttMinutes += (Date.now() - sttStart) / 60000;
   listening = false;
   $("#listenBtn").textContent = "Start listening"; setStatus("Idle");
@@ -344,6 +348,30 @@ function stop() {
   if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
   renderCost();
 }
+
+// ---------- "Are you still using Context Chief?" auto-stop ----------
+const fmtMin = (m) => (m < 60 ? `${m} minutes` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} hour${m === 60 ? "" : "s"}`);
+const checkIn = createCheckIn({
+  show(mins) {
+    $("#checkInWhy").textContent = `You've been listening for ${fmtMin(mins)}. To prevent runaway bills, listening stops automatically unless you tap Yes.`;
+    if (!$("#checkIn").open) $("#checkIn").showModal();
+  },
+  countdown(secs) { $("#checkInSecs").textContent = secs; },
+  hide() { if ($("#checkIn").open) $("#checkIn").close(); },
+  timedOut(mins) {
+    stop();
+    setStatus("Stopped: no reply");
+    const div = document.createElement("div");
+    div.className = "card notice";
+    div.textContent = `Listening stopped automatically after ${fmtMin(mins)} because nobody confirmed. Tap Start listening to carry on.`;
+    $("#empty")?.remove();
+    $("#feed").prepend(div);
+  },
+});
+$("#checkInYes").onclick = () => checkIn.confirm();
+$("#checkInStop").onclick = () => stop();
+// Escape would close the dialog without answering; treat it as "keep the question up".
+$("#checkIn").addEventListener("cancel", (e) => e.preventDefault());
 
 // ---------- microphone help: a fix-it path tailored to the browser ----------
 function detectBrowser() {
@@ -480,4 +508,4 @@ $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
 
 // Expose for tests.
-window.__intern = { renderText, handleSegment, micSteps, showMicHelp };
+window.__intern = { renderText, handleSegment, micSteps, showMicHelp, checkIn };

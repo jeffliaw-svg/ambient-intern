@@ -77,6 +77,16 @@
   </div>
 </dialog>
 
+<dialog id="checkIn" aria-labelledby="checkInTitle">
+  <h2 id="checkInTitle">Are you still using Context Chief?</h2>
+  <p class="muted" id="checkInWhy">You've been listening for 10 minutes. To prevent runaway bills, listening stops automatically unless you tap Yes.</p>
+  <p class="checkInCount">Stopping in <b id="checkInSecs">120</b> seconds</p>
+  <div class="row">
+    <button type="button" id="checkInStop">No, stop</button>
+    <button type="button" id="checkInYes" class="primary">Yes, keep listening</button>
+  </div>
+</dialog>
+
 <template id="cardTpl">
   <article class="card">
     <div class="cardHead">
