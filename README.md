@@ -29,6 +29,29 @@ Each item shows how many seconds it took from the phrase ending to the item appe
 | Deepgram (deepgram.com) | Live transcription | About $0.29 per hour |
 | Brave Search API (brave.com/search/api) | Web search | $5 per 1,000 searches |
 
+## Personalization
+
+Context Chief asks nothing up front. After a listening session that produced a few cards, it asks one short question at the top of the feed (at most every 4 hours), highest-leverage first: line of work, what you mostly use it for, how much you want on screen, topics you know cold, and where you're based (offered from the connection's rough location, not GPS). Every question has Skip and "Don't ask me these". All answers are editable under Settings, Your profile.
+
+It also learns from use: for each kind of card (people, companies, terms...) it counts how many were shown and how many were opened (Go deeper, a source tap, or thumbs up). Once there's enough data, it tells the spotter which kinds you tend to open and which you ignore. Only those per-kind counts are kept, never the names.
+
+Answers plus the learned summary are sent with every lookup as "ABOUT THE USER" (code: `public/profile-core.js`).
+
+## Accounts and usage tracking (optional)
+
+Without accounts, the profile lives on the device and nothing changes. With Supabase set up, people can sign in with an emailed 6-digit code (or the link in the same email); their profile then syncs across iPad, iPhone and Mac. Usage (sessions, listening minutes, lookups, estimated cost) is counted per device per day, and tied to the person when they sign in on that device. Admins (`ADMIN_EMAILS`) see it at `/admin.html`. Stored: email, profile answers, per-kind counts and daily usage numbers. Never transcripts or names heard.
+
+One-time setup (about 15 minutes):
+
+1. At [supabase.com](https://supabase.com), create a free project (any name and database password; a US region).
+2. In the project, open **SQL Editor**, paste all of `supabase/schema.sql`, and click **Run**.
+3. **Authentication > URL Configuration**: set Site URL to `https://www.contextchief.com` and add `https://www.contextchief.com/**` and `https://ambient-intern-et7e.vercel.app/**` as redirect URLs.
+4. **Authentication > Emails > Templates**: in both **Magic link** and **Confirm signup**, add a line such as `Your Context Chief code: {{ .Token }}` and save.
+5. **Project Settings > API Keys**: copy the Project URL, the **publishable** key and the **secret** key.
+6. In Vercel environment variables add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `ADMIN_EMAILS` (your email; comma separate several). Redeploy.
+
+Supabase's built-in email sender only allows a few emails an hour, which is fine for testing. Before inviting many people, connect a mail service under Authentication > Emails > SMTP settings.
+
 ## Settings in the app
 
 - **Access code**: the passphrase set as `ACCESS_CODE`, so nobody else can use your keys.

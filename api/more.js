@@ -1,5 +1,6 @@
 // "More" button: a deeper profile from several searches and a stronger model.
 import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES, tokens } from "../lib/common.mjs";
+import { track } from "../lib/accounts.mjs";
 
 const MODEL = "claude-sonnet-5-5";
 
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
     cost += tokenCost(MODEL, final.usage);
     if (final.stop_reason === "refusal") send({ stage: "delta", text: "\n(The model declined to write this one.)" });
     console.log(JSON.stringify({ usage: "more", type, cost, ms: Date.now() - t0, searchMs, firstTextMs, ...tokens(final.usage) }));
+    track(req, { deeper: 1, cost });
     send({ stage: "done", cost, ms: Date.now() - t0 });
   } catch (e) {
     send({ stage: "error", error: String(e.message || e), cost });

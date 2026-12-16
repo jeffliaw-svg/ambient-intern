@@ -3,6 +3,9 @@
 // phrase goes to /api/spot, and each spotted name to /api/research.
 // The transcript exists only in this tab's memory and is wiped after 10 minutes.
 
+import * as me from "./profile.js";
+import { deviceId } from "./account.js";
+
 const $ = (s) => document.querySelector(s);
 const store = {
   get code() { return localStorage.getItem("ai.code") || ""; },
@@ -39,7 +42,7 @@ function setStatus(text, live = false) {
   const el = $("#status"); el.textContent = text; el.classList.toggle("live", live);
 }
 function headers() {
-  return { "content-type": "application/json", "x-access-code": store.code };
+  return { "content-type": "application/json", "x-access-code": store.code, "x-device-id": deviceId() };
 }
 function contextText() {
   const cut = Date.now() - CONTEXT_MS;
@@ -49,7 +52,7 @@ function profileText() {
   const r = store.ratings;
   const bad = r.filter((x) => x.v === "bad").slice(-30).map((x) => `${x.name} (${x.type})`);
   const good = r.filter((x) => x.v === "good").slice(-30).map((x) => `${x.name} (${x.type})`);
-  return [store.profile,
+  return [me.profileText(store.profile),
     good.length ? `Found useful before: ${good.join(", ")}` : "",
     bad.length ? `Marked irrelevant before: ${bad.join(", ")}` : ""].filter(Boolean).join("\n");
 }
@@ -309,7 +312,7 @@ async function openSocket() {
 async function start() {
   if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
   if (!navigator.mediaDevices?.getUserMedia) { showMicHelp("Unsupported"); return; }
-  listening = true; sttStart = Date.now();
+  listening = true; sttStart = Date.now(); me.onListenStart();
   $("#listenBtn").textContent = "Stop"; setStatus("Starting…");
   // iOS only lets audio start inside the tap itself, so create and resume the
   // audio context before anything that waits.
@@ -337,7 +340,7 @@ async function start() {
 }
 
 function stop() {
-  if (listening) sttMinutes += (Date.now() - sttStart) / 60000;
+  if (listening) { sttMinutes += (Date.now() - sttStart) / 60000; me.onListenStop(); }
   listening = false;
   $("#listenBtn").textContent = "Start listening"; setStatus("Idle");
   try { ws?.send(JSON.stringify({ type: "CloseStream" })); ws?.close(); } catch {}
@@ -479,6 +482,8 @@ $("#settingsForm").onsubmit = () => {
 };
 $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").textContent = "Ratings cleared."; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
+
+me.init();
 
 // Expose for tests.
 window.__intern = { renderText, handleSegment, micSteps, showMicHelp };
