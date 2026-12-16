@@ -2,7 +2,7 @@
 // researching. Uses the cheapest, fastest model at low effort.
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { anthropic, checkAuth, readBody, sendJson, tokenCost } from "../lib/common.mjs";
+import { anthropic, checkAuth, readBody, sendJson, tokenCost, tokens } from "../lib/common.mjs";
 
 const MODEL = "claude-haiku-5-5";
 
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   if (!checkAuth(req, res)) return;
   const t0 = Date.now();
   try {
-    const { segment = "", context = "", known = [], profile = "" } = await readBody(req);
+    const { segment = "", context = "", known = [], profile = "", queuedMs = 0 } = await readBody(req);
     if (!segment.trim()) return sendJson(res, 200, { entities: [], cost: 0, ms: 0 });
     const user = [
       profile ? `ABOUT THE USER: ${profile.slice(0, 1500)}` : "",
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       (q) => q.question && !knownSet.has(q.question.toLowerCase())
     );
     const cost = tokenCost(MODEL, msg.usage);
-    console.log(JSON.stringify({ usage: "spot", words: segment.split(/\s+/).length, cards: entities.length + questions.length, cost, ms: Date.now() - t0 }));
+    console.log(JSON.stringify({ usage: "spot", words: segment.split(/\s+/).length, cards: entities.length + questions.length, cost, ms: Date.now() - t0, queuedMs: Math.max(0, Math.round(Number(queuedMs) || 0)), ...tokens(msg.usage) }));
     sendJson(res, 200, { entities, questions, cost, ms: Date.now() - t0 });
   } catch (e) {
     sendJson(res, 500, { error: String(e.message || e) });

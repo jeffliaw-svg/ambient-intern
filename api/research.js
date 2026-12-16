@@ -2,7 +2,7 @@
 // then a short summary written by the fast model.
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES } from "../lib/common.mjs";
+import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES, tokens } from "../lib/common.mjs";
 
 const MODEL = "claude-haiku-5-5";
 
@@ -70,11 +70,15 @@ export default async function handler(req, res) {
   try {
     const isQuestion = type === "question";
     let results = await webSearch(query || name, isQuestion ? 6 : 5);
+    const searchMs = Date.now() - t0;
     cost += PRICES.search;
+    let respellMs = 0;
     let shownName = name;
     if (!isQuestion && !resultsMention(results, name)) {
       // Nothing about this name came back: it was probably misheard. Try other spellings.
+      const tr = Date.now();
       const r = await respell({ name, type, context }).catch(() => null);
+      respellMs = Date.now() - tr;
       if (r) {
         cost += r.cost;
         if (r.hit) {
@@ -101,9 +105,11 @@ export default async function handler(req, res) {
         ].filter(Boolean).join("\n\n"),
       }],
     });
-    let first = true;
+    const tModel = Date.now();
+    let first = true, firstTextMs = 0;
     for await (const ev of stream) {
       if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+        if (first) firstTextMs = Date.now() - tModel;
         send({ stage: "delta", text: ev.delta.text, ...(first ? { ms: Date.now() - t0 } : {}) });
         first = false;
       }
@@ -111,7 +117,7 @@ export default async function handler(req, res) {
     const final = await stream.finalMessage();
     cost += tokenCost(MODEL, final.usage);
     if (final.stop_reason === "refusal") send({ stage: "delta", text: "\n(The model declined to summarize this one.)" });
-    console.log(JSON.stringify({ usage: "research", type, respelled: shownName !== name, cost, ms: Date.now() - t0 }));
+    console.log(JSON.stringify({ usage: "research", type, respelled: shownName !== name, cost, ms: Date.now() - t0, searchMs, respellMs, firstTextMs, ...tokens(final.usage) }));
     send({ stage: "done", cost, ms: Date.now() - t0 });
   } catch (e) {
     send({ stage: "error", error: String(e.message || e), cost });
