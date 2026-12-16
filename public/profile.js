@@ -300,7 +300,7 @@ function addEntryPoints() {
   });
 }
 
-export async function init() {
+async function init() {
   watchFeed();
   const fromLink = account.takeTokensFromLink();
   await account.loadConfig();
@@ -313,3 +313,9 @@ export async function init() {
     } catch (e) { console.warn("Profile sync failed:", e.message); }
   }
 }
+
+// Load the styles for these pieces, then start once the page is ready.
+const css = document.createElement("link");
+css.rel = "stylesheet"; css.href = "/profile.css";
+document.head.append(css);
+init();

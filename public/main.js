@@ -3,9 +3,6 @@
 // phrase goes to /api/spot, and each spotted name to /api/research.
 // The transcript exists only in this tab's memory and is wiped after 10 minutes.
 
-import * as me from "./profile.js";
-import { deviceId } from "./account.js";
-
 const $ = (s) => document.querySelector(s);
 const store = {
   get code() { return localStorage.getItem("ai.code") || ""; },
@@ -41,6 +38,8 @@ setInterval(renderCost, 5000);
 function setStatus(text, live = false) {
   const el = $("#status"); el.textContent = text; el.classList.toggle("live", live);
 }
+import * as me from "./profile.js"; // personalization and optional accounts
+import { deviceId } from "./account.js";
 function headers() {
   return { "content-type": "application/json", "x-access-code": store.code, "x-device-id": deviceId() };
 }
@@ -340,12 +339,13 @@ async function start() {
 }
 
 function stop() {
-  if (listening) { sttMinutes += (Date.now() - sttStart) / 60000; me.onListenStop(); }
+  if (listening) sttMinutes += (Date.now() - sttStart) / 60000;
   listening = false;
   $("#listenBtn").textContent = "Start listening"; setStatus("Idle");
   try { ws?.send(JSON.stringify({ type: "CloseStream" })); ws?.close(); } catch {}
   ws = null;
   if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
+  me.onListenStop(); // no-op unless a session was running
   renderCost();
 }
 
@@ -482,8 +482,6 @@ $("#settingsForm").onsubmit = () => {
 };
 $("#clearFeedback").onclick = () => { store.ratings = []; $("#feedbackSummary").textContent = "Ratings cleared."; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && listening) setStatus("Paused in background"); else if (listening) setStatus("Listening", true); });
-
-me.init();
 
 // Expose for tests.
 window.__intern = { renderText, handleSegment, micSteps, showMicHelp };
