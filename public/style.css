@@ -225,3 +225,7 @@ dialog input:focus, dialog textarea:focus { outline:0; border-color:var(--ink); 
   body { padding-bottom:calc(130px + env(safe-area-inset-bottom)); }
 }
 #feedbackSummary { font-size:var(--t-sm); margin:4px 0 0; }
+
+/* Still-listening check-in */
+.checkInCount { margin:4px 0 16px; font-size:var(--t-sm); color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.card.notice { color:var(--ink-2); font-size:var(--t-sm); }
