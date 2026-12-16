@@ -10,6 +10,7 @@ const Spotted = z.object({
   entities: z.array(
     z.object({
       name: z.string().describe("The name as it should be displayed, spelling corrected if obvious"),
+      heard: z.string().describe("The same name copied exactly as it appears in the NEW SEGMENT, misspellings and all"),
       type: z.enum(["person", "company", "organization", "product", "place", "event", "media", "term", "other"]),
       query: z.string().describe("A web search query that will find this specific thing, using context to disambiguate"),
       importance: z.number().int().describe("1 to 5, how much this listener would want a card on it right now (see rubric)"),

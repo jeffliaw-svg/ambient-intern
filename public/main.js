@@ -110,8 +110,27 @@ const transcript = createTranscript($("#tx"), {
   onSearch: (item) => lookUp(item),
   onJump: (item) => jumpTo(item),
 });
+// Spelling fixes learned this session (misheard -> right), from the spotter
+// and from research. Applied to every line already on screen and every new one,
+// so the transcript, and the context sent with later lookups, get smarter as it goes.
+const corrections = new Map();
+function fixText(text) {
+  let out = text;
+  for (const [heard, name] of corrections) {
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "giu");
+    out = out.replace(re, (m, pre) => pre + name);
+  }
+  return out;
+}
+function learnSpelling(heard, name) {
+  heard = String(heard || "").trim(); name = String(name || "").trim();
+  if (!heard || !name || heard.toLowerCase() === name.toLowerCase()) return;
+  corrections.set(heard, name);
+  for (const f of finals) f.text = fixText(f.text);
+  transcript.render();
+}
 function addFinal(text) {
-  finals.push({ t: Date.now(), text });
+  finals.push({ t: Date.now(), text: fixText(text) });
   wipeOld();
   transcript.render();
 }
@@ -120,7 +139,7 @@ function wipeOld() {
   finals = finals.filter((f) => f.t >= cut);
 }
 setInterval(wipeOld, 30000);
-function renderTranscript(interim) { transcript.interim(interim); }
+function renderTranscript(interim) { transcript.interim(interim && fixText(interim)); }
 
 // ---------- spotting and research ----------
 // Sensitivity decides how often speech is sent for spotting and which spotted
@@ -165,6 +184,7 @@ async function spot(segment, spokenAt, queuedMs = 0, manual = false) {
     ...data.entities.map((e) => ({ ...e, kind: "entity" })),
     ...(data.questions || []).map((q) => ({ name: q.question, type: "question", query: q.query, importance: q.importance, kind: "question" })),
   ].filter((it) => !known.has(it.name.toLowerCase()));
+  for (const it of items) if (it.heard) learnSpelling(it.heard, it.name);
   const { show, skip } = gate.pick(items, store.level, { manual });
   for (const it of skip) if (it.kind === "entity") transcript.mark(it.name, "skip", it);
   for (const it of show) showCard(it, spokenAt);
@@ -250,6 +270,9 @@ function renameCard(card, name, heard) {
   note.textContent = `Heard as "${heard}"`;
   card.querySelector(".cardHead").after(note);
   known.set(name.toLowerCase(), card);
+  // Fix it everywhere: earlier transcript lines, the underline, and future lines.
+  learnSpelling(heard, name);
+  transcript.mark(name, "hit", card._ent);
   const terms = store.keyterms.split(",").map((t) => t.trim()).filter(Boolean);
   if (!terms.some((t) => t.toLowerCase() === name.toLowerCase())) store.keyterms = [...terms, name].slice(-50).join(", ");
 }

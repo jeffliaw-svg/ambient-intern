@@ -56,8 +56,8 @@ before(async () => {
       return res.end(JSON.stringify({
         id: "m2", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null, usage,
         content: [{ type: "text", text: JSON.stringify({ entities: [
-          { name: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 },
-          { name: "Already Seen", type: "person", query: "x", importance: 2 },
+          { name: "Cologuard", heard: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 },
+          { name: "Already Seen", heard: "already seen", type: "person", query: "x", importance: 2 },
         ], questions: [{ question: "How accurate is Cologuard?", query: "Cologuard accuracy", importance: 4 }] }) }],
       }));
     }
@@ -95,7 +95,7 @@ test("spot returns entities, drops already-known ones, and reports cost", async 
 });
 
 test("research streams sources, text deltas, then done", async () => {
-  const r = await fetch(base + "/api/research", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 }) });
+  const r = await fetch(base + "/api/research", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", heard: "Cologuard", type: "product", query: "Cologuard stool DNA test", importance: 5 }) });
   const lines = (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines[0].stage, "sources");
   assert.equal(lines[0].sources[0].url, "https://www.cologuard.com/");
@@ -110,7 +110,7 @@ test("research streams sources, text deltas, then done", async () => {
 
 test("more uses Sonnet with server-side fallback and three searches", async () => {
   const before = calls.filter((c) => c.url.startsWith("/brave")).length;
-  const r = await fetch(base + "/api/more", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", type: "product" }) });
+  const r = await fetch(base + "/api/more", { method: "POST", headers: H, body: JSON.stringify({ name: "Cologuard", heard: "Cologuard", type: "product" }) });
   const lines = (await r.text()).trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines.at(-1).stage, "done", JSON.stringify(lines.at(-1)));
   assert.equal(calls.filter((c) => c.url.startsWith("/brave")).length - before, 3);
@@ -137,7 +137,7 @@ test("research retries alternate spellings when the name isn't found", async () 
 test("research does not respell when results mention the name", async () => {
   calls.length = 0;
   await (await fetch(`${base}/api/research`, { method: "POST", headers: { "content-type": "application/json", "x-access-code": "abc" },
-    body: JSON.stringify({ name: "Cologuard", type: "product", query: "Cologuard" }) })).text();
+    body: JSON.stringify({ name: "Cologuard", heard: "Cologuard", type: "product", query: "Cologuard" }) })).text();
   assert.equal(calls.filter((c) => c.url.startsWith("/brave")).length, 1);
   assert.equal(calls.filter((c) => c.url.startsWith("/v1/messages")).length, 1);
 });
