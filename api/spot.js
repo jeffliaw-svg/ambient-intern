@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { anthropic, checkAuth, readBody, sendJson, tokenCost, tokens } from "../lib/common.mjs";
+import { track } from "../lib/accounts.mjs";
 
 const MODEL = "claude-haiku-5-5";
 
@@ -58,6 +59,7 @@ export default async function handler(req, res) {
     );
     const cost = tokenCost(MODEL, msg.usage);
     console.log(JSON.stringify({ usage: "spot", words: segment.split(/\s+/).length, cards: entities.length + questions.length, cost, ms: Date.now() - t0, queuedMs: Math.max(0, Math.round(Number(queuedMs) || 0)), ...tokens(msg.usage) }));
+    track(req, { spots: 1, cost });
     sendJson(res, 200, { entities, questions, cost, ms: Date.now() - t0 });
   } catch (e) {
     sendJson(res, 500, { error: String(e.message || e) });

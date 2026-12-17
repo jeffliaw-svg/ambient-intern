@@ -21,6 +21,8 @@ const routes = {
   "/api/spot": () => import("./api/spot.js"),
   "/api/research": () => import("./api/research.js"),
   "/api/more": () => import("./api/more.js"),
+  "/api/config": () => import("./api/config.js"),
+  "/api/account": () => import("./api/account.js"),
 };
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 

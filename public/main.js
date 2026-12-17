@@ -38,8 +38,10 @@ setInterval(renderCost, 5000);
 function setStatus(text, live = false) {
   const el = $("#status"); el.textContent = text; el.classList.toggle("live", live);
 }
+import * as me from "./profile.js"; // personalization and optional accounts
+import { deviceId } from "./account.js";
 function headers() {
-  return { "content-type": "application/json", "x-access-code": store.code };
+  return { "content-type": "application/json", "x-access-code": store.code, "x-device-id": deviceId() };
 }
 function contextText() {
   const cut = Date.now() - CONTEXT_MS;
@@ -49,7 +51,7 @@ function profileText() {
   const r = store.ratings;
   const bad = r.filter((x) => x.v === "bad").slice(-30).map((x) => `${x.name} (${x.type})`);
   const good = r.filter((x) => x.v === "good").slice(-30).map((x) => `${x.name} (${x.type})`);
-  return [store.profile,
+  return [me.profileText(store.profile),
     good.length ? `Found useful before: ${good.join(", ")}` : "",
     bad.length ? `Marked irrelevant before: ${bad.join(", ")}` : ""].filter(Boolean).join("\n");
 }
@@ -309,7 +311,7 @@ async function openSocket() {
 async function start() {
   if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
   if (!navigator.mediaDevices?.getUserMedia) { showMicHelp("Unsupported"); return; }
-  listening = true; sttStart = Date.now();
+  listening = true; sttStart = Date.now(); me.onListenStart();
   $("#listenBtn").textContent = "Stop"; setStatus("Starting…");
   // iOS only lets audio start inside the tap itself, so create and resume the
   // audio context before anything that waits.
@@ -343,6 +345,7 @@ function stop() {
   try { ws?.send(JSON.stringify({ type: "CloseStream" })); ws?.close(); } catch {}
   ws = null;
   if (audio) { audio.stream.getTracks().forEach((t) => t.stop()); audio.ctx.close(); audio.lock?.release?.(); audio = null; }
+  me.onListenStop(); // no-op unless a session was running
   renderCost();
 }
 

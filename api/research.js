@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { anthropic, checkAuth, readBody, sendJson, startStream, sourcesBlock, tokenCost, webSearch, PRICES, tokens } from "../lib/common.mjs";
+import { track } from "../lib/accounts.mjs";
 
 const MODEL = "claude-haiku-5-5";
 
@@ -118,6 +119,7 @@ export default async function handler(req, res) {
     cost += tokenCost(MODEL, final.usage);
     if (final.stop_reason === "refusal") send({ stage: "delta", text: "\n(The model declined to summarize this one.)" });
     console.log(JSON.stringify({ usage: "research", type, respelled: shownName !== name, cost, ms: Date.now() - t0, searchMs, respellMs, firstTextMs, ...tokens(final.usage) }));
+    track(req, { lookups: 1, cost });
     send({ stage: "done", cost, ms: Date.now() - t0 });
   } catch (e) {
     send({ stage: "error", error: String(e.message || e), cost });

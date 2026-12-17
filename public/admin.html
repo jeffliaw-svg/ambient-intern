@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context Chief · Usage</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width:1240px; }
+  #daily th:nth-child(2), #daily td:nth-child(2) { text-align:left; }
+  table { width:100%; border-collapse:collapse; font-size:var(--t-sm); font-variant-numeric:tabular-nums; background:var(--panel); border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; }
+  th, td { padding:9px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); background:var(--sunk); }
+  th:first-child, td:first-child { text-align:left; }
+  tr:last-child td { border-bottom:0; }
+  .scroll { overflow-x:auto; }
+  h1 { font-size:var(--t-xl); margin:0 0 4px; letter-spacing:-.02em; }
+  h2 { font-size:var(--t-lg); margin:24px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow"><a href="/" style="color:inherit">Context Chief</a></p>
+  <h1>Usage by person</h1>
+  <p class="muted" id="note">Loading…</p>
+  <div class="scroll" id="people"></div>
+  <h2>By day, last 30 days</h2>
+  <div class="scroll" id="daily"></div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>
