@@ -302,6 +302,9 @@ function addEntryPoints() {
 
 async function init() {
   watchFeed();
+  // Keep the login token fresh so lookups can use it instead of the access code.
+  setInterval(() => { if (account.signedInEmail()) account.accessToken(); }, 10 * 60e3);
+  if (account.signedInEmail()) account.accessToken();
   const fromLink = account.takeTokensFromLink();
   await account.loadConfig();
   addEntryPoints();

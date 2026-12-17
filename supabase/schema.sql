@@ -34,6 +34,25 @@ create table if not exists public.usage_daily (
   primary key (device_id, day)
 );
 
+-- People who entered the access code once while signed in; their sign-in
+-- is enough from then on.
+create table if not exists public.members (
+  user_id   uuid primary key references auth.users on delete cascade,
+  email     text,
+  joined_at timestamptz not null default now()
+);
+
+-- One row per person per day once they pass the listening alert threshold,
+-- so the alert email goes out only once.
+create table if not exists public.usage_alerts (
+  email   text not null,
+  day     date not null,
+  sent_at timestamptz not null default now(),
+  primary key (email, day)
+);
+
+alter table public.members      enable row level security;
+alter table public.usage_alerts enable row level security;
 alter table public.profiles    enable row level security;
 alter table public.devices     enable row level security;
 alter table public.usage_daily enable row level security;

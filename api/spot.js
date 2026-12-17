@@ -32,7 +32,7 @@ For each item write a search query that pins down the specific thing, adding con
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
-  if (!checkAuth(req, res)) return;
+  if (!(await checkAuth(req, res))) return;
   const t0 = Date.now();
   try {
     const { segment = "", context = "", known = [], profile = "", queuedMs = 0 } = await readBody(req);

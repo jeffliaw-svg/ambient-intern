@@ -3,7 +3,7 @@
 import { checkAuth, sendJson } from "../lib/common.mjs";
 
 export default async function handler(req, res) {
-  if (!checkAuth(req, res)) return;
+  if (!(await checkAuth(req, res))) return;
   const key = process.env.DEEPGRAM_API_KEY;
   if (!key) return sendJson(res, 500, { error: "DEEPGRAM_API_KEY is not set", code: "deepgram_missing" });
   try {

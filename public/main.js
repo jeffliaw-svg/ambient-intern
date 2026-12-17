@@ -39,9 +39,10 @@ function setStatus(text, live = false) {
   const el = $("#status"); el.textContent = text; el.classList.toggle("live", live);
 }
 import * as me from "./profile.js"; // personalization and optional accounts
-import { deviceId } from "./account.js";
+import { deviceId, cachedToken, signedInEmail } from "./account.js";
 function headers() {
-  return { "content-type": "application/json", "x-access-code": store.code, "x-device-id": deviceId() };
+  const token = cachedToken(); // signed-in members don't need the access code
+  return { "content-type": "application/json", "x-access-code": store.code, "x-device-id": deviceId(), ...(token ? { authorization: `Bearer ${token}` } : {}) };
 }
 function contextText() {
   const cut = Date.now() - CONTEXT_MS;
@@ -309,7 +310,7 @@ async function openSocket() {
 }
 
 async function start() {
-  if (!store.code && location.hostname !== "localhost") { $("#settings").showModal(); return; }
+  if (!store.code && !signedInEmail() && location.hostname !== "localhost") { $("#settings").showModal(); return; }
   if (!navigator.mediaDevices?.getUserMedia) { showMicHelp("Unsupported"); return; }
   listening = true; sttStart = Date.now(); me.onListenStart();
   $("#listenBtn").textContent = "Stop"; setStatus("Starting…");

@@ -6,7 +6,7 @@
 //   POST ?action=minutes   add listening minutes for this device (needs the access code)
 //   GET  ?action=usage     usage per person for the last 30 days (admins only)
 import { checkAuth, readBody, sendJson } from "../lib/common.mjs";
-import { currentUser, db, deviceOf, isAdmin, supa, track } from "../lib/accounts.mjs";
+import { addMember, checkListeningAlert, currentUser, db, deviceOf, isAdmin, isMember, supa, track } from "../lib/accounts.mjs";
 
 const MAX_PROFILE_BYTES = 20000;
 
@@ -18,17 +18,25 @@ export default async function handler(req, res) {
       const body = req.method === "POST" ? await readBody(req) : {};
       // sendBeacon can't set headers, so the code may also come in the body.
       if (body.code && !req.headers["x-access-code"]) req.headers["x-access-code"] = String(body.code);
-      if (!checkAuth(req, res)) return;
+      if (body.token && !req.headers.authorization) req.headers.authorization = `Bearer ${body.token}`;
+      if (!(await checkAuth(req, res))) return;
       const minutes = Math.min(Math.max(Number(body.minutes) || 0, 0), 120);
       const sessions = body.sessions ? 1 : 0;
       if (minutes || sessions) await track(req, { minutes, sessions }, body);
+      if (minutes) await checkListeningAlert(deviceOf(req, body)).catch((e) => console.warn("Alert check failed:", e.message));
       return sendJson(res, 200, { ok: true });
     }
 
     const user = await currentUser(req);
     if (!user) return sendJson(res, 401, { error: "Please sign in again" });
 
-    if (action === "me") return sendJson(res, 200, { email: user.email, admin: isAdmin(user) });
+    // Entering the right access code while signed in makes this account a member,
+    // so it never needs the code again on any device.
+    const codeOk = Boolean(process.env.ACCESS_CODE) && req.headers["x-access-code"] === process.env.ACCESS_CODE;
+    if (codeOk && !(await isMember(user))) await addMember(user);
+    const member = !process.env.ACCESS_CODE || codeOk || (await isMember(user));
+
+    if (action === "me") return sendJson(res, 200, { email: user.email, admin: isAdmin(user), member });
 
     if (action === "link" && req.method === "POST") {
       const body = await readBody(req);
@@ -39,7 +47,7 @@ export default async function handler(req, res) {
           body: { device_id: device, user_id: user.id, email: user.email, linked_at: new Date().toISOString() },
         });
       }
-      return sendJson(res, 200, { email: user.email, admin: isAdmin(user), profile: await loadProfile(user) });
+      return sendJson(res, 200, { email: user.email, admin: isAdmin(user), member, profile: await loadProfile(user) });
     }
 
     if (action === "profile" && req.method === "GET") return sendJson(res, 200, { profile: await loadProfile(user) });

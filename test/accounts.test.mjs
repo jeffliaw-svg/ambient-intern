@@ -5,8 +5,9 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 
 let fake, app, base, calls = [];
-const tables = { profiles: new Map(), devices: new Map() };
-const usage = [];
+const tables = { profiles: new Map(), devices: new Map(), members: new Map(), alerts: new Set() };
+const usage = [], emails = [];
+let todayMinutes = 0;
 
 before(async () => {
   fake = http.createServer(async (req, res) => {
@@ -24,12 +25,18 @@ before(async () => {
       if (req.headers.apikey !== "sb_secret_x" || req.headers.authorization) return json(401, { message: "bad key" });
       const path = req.url.slice(9);
       if (path.startsWith("rpc/track_usage")) { usage.push(body); return json(200); }
-      if (path.startsWith("devices")) { tables.devices.set(body.device_id, body); return json(201); }
+      if (path.startsWith("devices?on_conflict")) { tables.devices.set(body.device_id, body); return json(201); }
       if (path.startsWith("profiles?on_conflict")) { tables.profiles.set(body.user_id, body); return json(201); }
       if (path.startsWith("profiles?select")) { const id = new URL(req.url, "http://x").searchParams.get("user_id").slice(3); const r = tables.profiles.get(id); return json(200, r ? [r] : []); }
+      if (path.startsWith("members?select")) { const id = new URL(req.url, "http://x").searchParams.get("user_id").slice(3); return json(200, tables.members.has(id) ? [{ user_id: id }] : []); }
+      if (path.startsWith("members?on_conflict")) { tables.members.set(body.user_id, body); return json(201); }
+      if (path.startsWith("devices?select")) { const id = new URL(req.url, "http://x").searchParams.get("device_id").slice(3); const d = tables.devices.get(id); return json(200, d ? [{ email: d.email }] : []); }
+      if (path.startsWith("usage_daily_by_person?select=*&day=eq.")) return json(200, [{ person: "jeff@example.com", listen_minutes: todayMinutes, sessions: 2, lookups: 40, est_cost_usd: 2.3 }]);
+      if (path.startsWith("usage_alerts")) { const k = body.email + body.day; if (tables.alerts.has(k)) return json(201, []); tables.alerts.add(k); return json(201, [body]); }
       if (path.startsWith("usage_by_person")) return json(200, [{ person: "jeff@example.com", sessions: 2, listen_minutes: 30, lookups: 12, est_cost_usd: 0.4 }]);
       if (path.startsWith("usage_daily_by_person")) return json(200, []);
     }
+    if (req.url === "/resend/emails") { emails.push({ body, auth: req.headers.authorization }); return json(200, { id: "e1" }); }
     if (req.url.startsWith("/v1/messages")) {
       return json(200, { id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null,
         usage: { input_tokens: 1000, output_tokens: 100 }, content: [{ type: "text", text: JSON.stringify({ entities: [], questions: [] }) }] });
@@ -40,7 +47,8 @@ before(async () => {
   const f = `http://127.0.0.1:${fake.address().port}`;
   app = spawn(process.execPath, ["dev-server.mjs"], {
     env: { ...process.env, PORT: "3198", ACCESS_CODE: "abc", ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: f,
-      SUPABASE_URL: f + "/", SUPABASE_PUBLISHABLE_KEY: "pub", SUPABASE_SECRET_KEY: "sb_secret_x", ADMIN_EMAILS: "jeff@example.com, boss@example.com" },
+      SUPABASE_URL: f + "/", SUPABASE_PUBLISHABLE_KEY: "pub", SUPABASE_SECRET_KEY: "sb_secret_x", ADMIN_EMAILS: "jeff@example.com, boss@example.com",
+      RESEND_API_KEY: "re_test", ALERT_EMAIL: "alerts@example.com", RESEND_ENDPOINT: f + "/resend/emails" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   await new Promise((r) => app.stdout.once("data", r));
@@ -103,4 +111,38 @@ test("usage report is for admins only", async () => {
   r = await fetch(base + "/api/account?action=usage", { headers: H({ authorization: "Bearer good" }) });
   const d = await r.json();
   assert.equal(d.people[0].lookups, 12);
+});
+
+test("after entering the code once while signed in, sign-in alone is enough", async () => {
+  // A signed-in account without the code can't run lookups.
+  let r = await fetch(base + "/api/spot", { method: "POST", headers: H({ authorization: "Bearer other" }), body: JSON.stringify({ segment: "hi" }) });
+  assert.equal(r.status, 401);
+  // The same account sends the code once with any account call...
+  const d = await (await fetch(base + "/api/account?action=me", { headers: H({ authorization: "Bearer other", "x-access-code": "abc" }) })).json();
+  assert.equal(d.member, true);
+  // ...and from then on the sign-in is enough, on any device.
+  r = await fetch(base + "/api/spot", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer other", "x-device-id": "another-device-1" }, body: JSON.stringify({ segment: "hi" }) });
+  assert.equal(r.status, 200);
+  r = await fetch(base + "/api/token", { headers: { authorization: "Bearer other" } });
+  assert.notEqual(r.status, 401);
+  // A wrong code doesn't make anyone a member.
+  const w = await (await fetch(base + "/api/account?action=me", { headers: H({ authorization: "Bearer good", "x-access-code": "nope" }) })).json();
+  assert.equal(w.member, false);
+});
+
+test("emails once when a signed-in person passes 3 listening hours in a day", async () => {
+  emails.length = 0;
+  const send = () => fetch(base + "/api/account?action=minutes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ minutes: 5, deviceId: DEV, code: "abc" }) });
+  todayMinutes = 170; await send();
+  assert.equal(emails.length, 0);
+  todayMinutes = 182; await send();
+  assert.equal(emails.length, 1);
+  assert.equal(emails[0].auth, "Bearer re_test");
+  assert.deepEqual(emails[0].body.to, ["alerts@example.com"]);
+  assert.match(emails[0].body.subject, /jeff@example.com has listened 3\.0 hours today/);
+  todayMinutes = 200; await send();
+  assert.equal(emails.length, 1);
+  // Devices nobody signed in on aren't metered per person.
+  await fetch(base + "/api/account?action=minutes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ minutes: 5, deviceId: "unlinked-dev-9", code: "abc" }) });
+  assert.equal(emails.length, 1);
 });
