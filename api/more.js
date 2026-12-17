@@ -9,7 +9,7 @@ If the item is a QUESTION, instead give a fuller answer: the direct answer first
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "POST only" });
-  if (!checkAuth(req, res)) return;
+  if (!(await checkAuth(req, res))) return;
   const t0 = Date.now();
   const { name = "", type = "other", query = "", context = "", profile = "" } = await readBody(req);
   const send = startStream(res);

@@ -32,6 +32,11 @@ function saveSession(s) {
   changed();
 }
 export function signedInEmail() { return readSession()?.email || ""; }
+// The current login token if it's still fresh (for request headers); accessToken() refreshes it.
+export function cachedToken() {
+  const s = readSession();
+  return s && s.expiresAt - Date.now() > 30e3 ? s.access : "";
+}
 
 function fromAuthResponse(d, fallbackEmail = "") {
   if (!d?.access_token) return null;
@@ -123,7 +128,7 @@ export async function api(action, { method = "GET", body } = {}) {
 // Listening minutes, for usage tracking. Uses sendBeacon when the page is closing.
 export function reportMinutes(minutes, { newSession = false, closing = false } = {}) {
   if (!config.accounts || (!(minutes > 0.01) && !newSession)) return;
-  const body = { minutes, sessions: newSession ? 1 : 0, deviceId: deviceId(), code: localStorage.getItem("ai.code") || "" };
+  const body = { minutes, sessions: newSession ? 1 : 0, deviceId: deviceId(), code: localStorage.getItem("ai.code") || "", token: cachedToken() };
   if (closing && navigator.sendBeacon) {
     navigator.sendBeacon("/api/account?action=minutes", new Blob([JSON.stringify(body)], { type: "application/json" }));
     return;

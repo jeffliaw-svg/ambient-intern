@@ -44,11 +44,15 @@ Without accounts, the profile lives on the device and nothing changes. With Supa
 One-time setup (about 15 minutes):
 
 1. At [supabase.com](https://supabase.com), create a free project (any name and database password; a US region).
-2. In the project, open **SQL Editor**, paste all of `supabase/schema.sql`, and click **Run**.
+2. In the project, open **SQL Editor**, paste all of `supabase/schema.sql`, and click **Run**. (Run it again after updates; it's safe to re-run.)
 3. **Authentication > URL Configuration**: set Site URL to `https://www.contextchief.com` and add `https://www.contextchief.com/**` and `https://ambient-intern-et7e.vercel.app/**` as redirect URLs.
 4. **Authentication > Emails > Templates**: in both **Magic link** and **Confirm signup**, add a line such as `Your Context Chief code: {{ .Token }}` and save.
 5. **Project Settings > API Keys**: copy the Project URL, the **publishable** key and the **secret** key.
 6. In Vercel environment variables add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `ADMIN_EMAILS` (your email; comma separate several). Redeploy.
+
+**Access code once.** Someone who enters the access code while signed in becomes a member. After that, signing in is enough on any device; they never type the code again.
+
+**Daily listening alert (optional).** When a signed-in person passes `ALERT_HOURS` (default 3) of listening in a day (UTC), one email goes to `ALERT_EMAIL`, at most once per person per day. To switch it on: sign up at [resend.com](https://resend.com) with the email that should receive alerts, create an API key, and add `RESEND_API_KEY` and `ALERT_EMAIL` in Vercel, then redeploy. Without your own domain verified in Resend, it can only send to the address you signed up with, which is all this needs.
 
 Supabase's built-in email sender only allows a few emails an hour, which is fine for testing. Before inviting many people, connect a mail service under Authentication > Emails > SMTP settings.
 
